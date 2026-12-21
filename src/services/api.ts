@@ -7,9 +7,16 @@
 import type {
   AppLanguage,
   ApiAccountReset,
+  ApiAdminAnalytics,
+  ApiAdminCoinPackage,
+  ApiAdminCoinPackageCreate,
+  ApiAdminCoinPackageUpdate,
+  ApiAdminPaymentMethod,
+  ApiAdminPaymentMethodUpdate,
   ApiAdminPaymentRequest,
   ApiAdminQuizSummary,
   ApiAdminStats,
+  ApiAdminSystemConfig,
   PaymentRequestStatus,
   ApiAnswerSubmission,
   ApiAttemptResponse,
@@ -163,6 +170,7 @@ async function parseError(response: Response): Promise<ApiError> {
 
 const NO_REFRESH_PATHS = new Set([
   '/auth/login',
+  '/auth/admin-login',
   '/auth/register',
   '/auth/oauth/providers',
   '/auth/refresh',
@@ -303,6 +311,21 @@ export async function login(params: {
   language?: AppLanguage;
 }): Promise<UserProfile> {
   return apiJson<UserProfile>('/auth/login', {
+    method: 'POST',
+    language: params.language,
+    body: JSON.stringify({
+      email: params.email,
+      password: params.password
+    })
+  });
+}
+
+export async function adminLogin(params: {
+  email: string;
+  password: string;
+  language?: AppLanguage;
+}): Promise<UserProfile> {
+  return apiJson<UserProfile>('/auth/admin-login', {
     method: 'POST',
     language: params.language,
     body: JSON.stringify({
@@ -761,6 +784,10 @@ export async function deleteAccountData(
    Admin (role: admin only)
    -------------------------------------------------------------------------- */
 
+export async function getAdminMe(language?: AppLanguage): Promise<UserProfile> {
+  return apiJson<UserProfile>('/admin/me', { language });
+}
+
 export async function getAdminStats(language?: AppLanguage): Promise<ApiAdminStats> {
   return apiJson<ApiAdminStats>('/admin/stats', { language });
 }
@@ -840,5 +867,70 @@ export async function rejectAdminPaymentRequest(
     method: 'POST',
     language,
     body: JSON.stringify(adminNote ? { admin_note: adminNote } : {})
+  });
+}
+
+export async function getAdminAnalytics(language?: AppLanguage): Promise<ApiAdminAnalytics> {
+  return apiJson<ApiAdminAnalytics>('/admin/analytics', { language });
+}
+
+export async function getAdminSystemConfig(language?: AppLanguage): Promise<ApiAdminSystemConfig> {
+  return apiJson<ApiAdminSystemConfig>('/admin/system-config', { language });
+}
+
+export async function listAdminCoinPackages(
+  language?: AppLanguage
+): Promise<ApiAdminCoinPackage[]> {
+  return apiJson<ApiAdminCoinPackage[]>('/admin/coin-packages', { language });
+}
+
+export async function createAdminCoinPackage(
+  payload: ApiAdminCoinPackageCreate,
+  language?: AppLanguage
+): Promise<ApiAdminCoinPackage> {
+  return apiJson<ApiAdminCoinPackage>('/admin/coin-packages', {
+    method: 'POST',
+    language,
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function updateAdminCoinPackage(
+  packageId: number,
+  payload: ApiAdminCoinPackageUpdate,
+  language?: AppLanguage
+): Promise<ApiAdminCoinPackage> {
+  return apiJson<ApiAdminCoinPackage>(`/admin/coin-packages/${packageId}`, {
+    method: 'PATCH',
+    language,
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function deleteAdminCoinPackage(
+  packageId: number,
+  language?: AppLanguage
+): Promise<ApiMessage> {
+  return apiJson<ApiMessage>(`/admin/coin-packages/${packageId}`, {
+    method: 'DELETE',
+    language
+  });
+}
+
+export async function listAdminPaymentMethods(
+  language?: AppLanguage
+): Promise<ApiAdminPaymentMethod[]> {
+  return apiJson<ApiAdminPaymentMethod[]>('/admin/payment-methods', { language });
+}
+
+export async function updateAdminPaymentMethod(
+  methodId: number,
+  payload: ApiAdminPaymentMethodUpdate,
+  language?: AppLanguage
+): Promise<ApiAdminPaymentMethod> {
+  return apiJson<ApiAdminPaymentMethod>(`/admin/payment-methods/${methodId}`, {
+    method: 'PATCH',
+    language,
+    body: JSON.stringify(payload)
   });
 }

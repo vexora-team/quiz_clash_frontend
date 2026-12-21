@@ -45,7 +45,7 @@ import { UserAvatar } from '../components/common';
 import { RollingNumber } from '../components/admin/AdminMotion';
 import { adminPopStyle } from '../components/admin/adminMotionStyles';
 import * as api from '../services/api';
-import type { ApiAdminStats, UserProfile } from '../types/quiz';
+import type { ApiAdminCoinPackage, ApiAdminStats, UserProfile } from '../types/quiz';
 
 type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'quizzes' | 'analytics' | 'settings';
 type SettingsSectionId =
@@ -60,19 +60,6 @@ type EmailProvider = 'brevo' | 'smtp' | 'console';
 type SameSiteMode = 'lax' | 'strict' | 'none';
 type RuntimeEnvironment = 'development' | 'staging' | 'production';
 type AllowedExtension = '.pdf' | '.docx' | '.txt' | '.csv';
-
-interface CoinPlanConfig {
-  id: 'pro' | 'plus' | 'ultra';
-  name: string;
-  tagline: string;
-  monthlyUsd: number;
-  monthlyCoins: number;
-  maxUploadMb: number;
-  enabled: boolean;
-  accent: string;
-  softBg: string;
-  darkBg: string;
-}
 
 interface AdminPlatformConfig {
   // General & Platform
@@ -105,7 +92,6 @@ interface AdminPlatformConfig {
   aiQuizCoinCost: number;
   ruleBasedQuizCoinCost: number;
   exportCoinCost: number;
-  plans: CoinPlanConfig[];
 
   // Security & Auth (matches app/core/config.py & production.py)
   accessTokenExpireMinutes: number;
@@ -162,47 +148,9 @@ const DEFAULT_ADMIN_CONFIG: AdminPlatformConfig = {
   llmRateLimitWindowSeconds: 60,
 
   welcomeBonusCoins: 100,
-  aiQuizCoinCost: 10,
+  aiQuizCoinCost: 15,
   ruleBasedQuizCoinCost: 0,
-  exportCoinCost: 5,
-  plans: [
-    {
-      id: 'pro',
-      name: 'Pro Plan',
-      tagline: 'Everyday students & solo study sets',
-      monthlyUsd: 9,
-      monthlyCoins: 600,
-      maxUploadMb: 15,
-      enabled: true,
-      accent: '#7C6AF5',
-      softBg: '#F4F2FF',
-      darkBg: '#201D35'
-    },
-    {
-      id: 'plus',
-      name: 'Plus Plan',
-      tagline: 'Heavy learners, PDF exports & live rooms',
-      monthlyUsd: 19,
-      monthlyCoins: 1800,
-      maxUploadMb: 25,
-      enabled: true,
-      accent: '#9B89F8',
-      softBg: '#F7F5FF',
-      darkBg: '#23203A'
-    },
-    {
-      id: 'ultra',
-      name: 'Ultra Plan',
-      tagline: 'Educators, teams & priority AI generation',
-      monthlyUsd: 39,
-      monthlyCoins: 5000,
-      maxUploadMb: 50,
-      enabled: true,
-      accent: '#5B4CE0',
-      softBg: '#EFEBFF',
-      darkBg: '#1D1B32'
-    }
-  ],
+  exportCoinCost: 0,
 
   accessTokenExpireMinutes: 15,
   refreshTokenExpireDays: 7,
@@ -310,11 +258,7 @@ function loadSavedConfig(): AdminPlatformConfig {
       allowedFileTypes:
         Array.isArray(parsed.allowedFileTypes) && parsed.allowedFileTypes.length > 0
           ? parsed.allowedFileTypes
-          : DEFAULT_ADMIN_CONFIG.allowedFileTypes,
-      plans:
-        Array.isArray(parsed.plans) && parsed.plans.length === 3
-          ? parsed.plans
-          : DEFAULT_ADMIN_CONFIG.plans
+          : DEFAULT_ADMIN_CONFIG.allowedFileTypes
     };
   } catch {
     return DEFAULT_ADMIN_CONFIG;
@@ -389,6 +333,7 @@ export const AdminSettings: React.FC = () => {
   const [healthService, setHealthService] = useState<string>('quizclash-api');
   const [stats, setStats] = useState<ApiAdminStats | null>(null);
   const [adminRoster, setAdminRoster] = useState<UserProfile[]>([]);
+  const [dbPackages, setDbPackages] = useState<ApiAdminCoinPackage[]>([]);
   const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState<boolean | null>(null);
   const [syncingLive, setSyncingLive] = useState<boolean>(true);
 
@@ -409,11 +354,13 @@ export const AdminSettings: React.FC = () => {
   const loadLiveDiagnostics = useCallback(async () => {
     setSyncingLive(true);
     try {
-      const [healthRes, statsRes, usersRes, oauthRes] = await Promise.allSettled([
+      const [healthRes, statsRes, usersRes, oauthRes, sysCfgRes, pkgRes] = await Promise.allSettled([
         api.checkHealth(),
         api.getAdminStats(uiLanguage),
         api.listAdminUsers(undefined, uiLanguage),
-        api.getOAuthProviders(uiLanguage)
+        api.getOAuthProviders(uiLanguage),
+        api.getAdminSystemConfig(uiLanguage),
+        api.listAdminCoinPackages(uiLanguage)
       ]);
 
       if (healthRes.status === 'fulfilled') {
@@ -435,6 +382,70 @@ export const AdminSettings: React.FC = () => {
         setGoogleOAuthEnabled(oauthRes.value.providers.includes('google'));
       } else {
         setGoogleOAuthEnabled(false);
+      }
+
+      if (pkgRes.status === 'fulfilled') {
+        setDbPackages(pkgRes.value);
+      }
+
+      if (sysCfgRes.status === 'fulfilled') {
+        const live = sysCfgRes.value;
+        const allowedExts = live.allowed_file_types.filter((ext): ext is AllowedExtension =>
+          ext === '.pdf' || ext === '.docx' || ext === '.txt' || ext === '.csv'
+        );
+        const envVal: RuntimeEnvironment =
+          live.environment === 'production' || live.environment === 'staging'
+            ? live.environment
+            : 'development';
+        const sameSiteVal: SameSiteMode =
+          live.cookie_samesite === 'strict' || live.cookie_samesite === 'none'
+            ? live.cookie_samesite
+            : 'lax';
+        const mailProvider: EmailProvider =
+          live.email_provider === 'brevo' || live.email_provider === 'smtp'
+            ? live.email_provider
+            : 'console';
+        const fontVal: AdminPlatformConfig['pdfFontName'] =
+          live.pdf_font_name === 'Times-Roman' || live.pdf_font_name === 'Courier'
+            ? live.pdf_font_name
+            : 'Helvetica';
+
+        setConfig((prev) => {
+          const synced: AdminPlatformConfig = {
+            ...prev,
+            appBaseUrl: live.app_base_url,
+            environment: envVal,
+            maxUploadSizeMb: live.max_upload_size_mb,
+            allowedFileTypes: allowedExts.length > 0 ? allowedExts : prev.allowedFileTypes,
+            defaultQuestionsPerQuiz: live.default_questions_per_quiz,
+            minDefinitionsForGeneration: live.min_definitions_for_generation,
+            pdfFontName: fontVal,
+            llmEnabled: live.llm_configured,
+            llmModel: live.llm_model,
+            llmMaxTokens: live.llm_max_tokens,
+            llmMaxInputChars: live.llm_max_input_chars,
+            llmTimeoutSeconds: live.llm_timeout_seconds,
+            llmMaxKeywords: live.llm_max_keywords,
+            llmRateLimitRequests: live.rate_limit_llm_max_requests,
+            llmRateLimitWindowSeconds: live.rate_limit_llm_window_seconds,
+            accessTokenExpireMinutes: live.access_token_expire_minutes,
+            refreshTokenExpireDays: live.refresh_token_expire_days,
+            emailTokenExpireHours: live.email_token_expire_hours,
+            passwordResetExpireHours: live.password_reset_expire_hours,
+            cookieSecure: live.cookie_secure,
+            cookieSameSite: sameSiteVal,
+            authRateLimitRequests: live.rate_limit_auth_max_requests,
+            authRateLimitWindowSeconds: live.rate_limit_auth_window_seconds,
+            emailProvider: mailProvider,
+            emailFromName: live.email_from_name,
+            emailFromAddress: live.email_from_address,
+            smtpHost: live.smtp_host || '',
+            smtpPort: live.smtp_port,
+            smtpUseTls: live.smtp_use_tls
+          };
+          setSavedConfig(synced);
+          return synced;
+        });
       }
     } finally {
       setSyncingLive(false);
@@ -486,17 +497,6 @@ export const AdminSettings: React.FC = () => {
         : [...prev.allowedFileTypes, ext];
       return { ...prev, allowedFileTypes: next };
     });
-  };
-
-  const updatePlanField = <K extends keyof CoinPlanConfig>(
-    planId: CoinPlanConfig['id'],
-    key: K,
-    value: CoinPlanConfig[K]
-  ) => {
-    setConfig((prev) => ({
-      ...prev,
-      plans: prev.plans.map((p) => (p.id === planId ? { ...p, [key]: value } : p))
-    }));
   };
 
   const handleSavePlatformConfig = () => {
@@ -1677,110 +1677,72 @@ export const AdminSettings: React.FC = () => {
                       style={adminPopStyle(1, { baseMs: 90, stepMs: 100 })}
                       className={`admin-pop-card rounded-3xl border p-5 sm:p-6 ${surfaceCard}`}
                     >
-                      <div className="mb-5 flex items-center justify-between">
+                      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <h2 className="text-[17px] font-bold">Subscription Tiers (Pro · Plus · Ultra)</h2>
+                          <h2 className="text-[17px] font-bold">Database Coin Packages</h2>
                           <p className={`mt-0.5 text-[12.5px] ${mutedText}`}>
-                            Matches the 3 coin plans tracked in Analytics and User Management
+                            Live coin packages stored in your database ({dbPackages.length} total)
                           </p>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/admin/payments')}
+                          className={`rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                            isDark
+                              ? 'border-[#2E3148] bg-[#1E2032] text-[#C8C0FF] hover:border-[#8370F7]'
+                              : 'border-[#E5E2F8] bg-[#F5F3FF] text-[#6450E3] hover:bg-[#ECE8FF]'
+                          }`}
+                        >
+                          Manage Packages →
+                        </button>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                        {config.plans.map((plan, planIdx) => (
-                          <div
-                            key={plan.id}
-                            style={adminPopStyle(planIdx, { baseMs: 220, stepMs: 95 })}
-                            className={`admin-pop-card rounded-3xl border p-5 transition-all ${
-                              plan.enabled
-                                ? isDark
-                                  ? 'border-[#332E59] bg-[#1D1B30]'
-                                  : 'border-[#E6E2FA] bg-[#FAF9FF]'
-                                : isDark
-                                ? 'border-[#252739] bg-[#141622] opacity-70'
-                                : 'border-[#ECECF4] bg-[#F7F7FA] opacity-70'
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
+                      {dbPackages.length === 0 ? (
+                        <p className={`text-[13px] ${mutedText}`}>No coin packages in database.</p>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                          {dbPackages.map((pkg, pkgIdx) => (
+                            <div
+                              key={pkg.id}
+                              style={adminPopStyle(pkgIdx, { baseMs: 220, stepMs: 85 })}
+                              className={`admin-pop-card rounded-3xl border p-5 ${
+                                pkg.is_active
+                                  ? isDark
+                                    ? 'border-[#332E59] bg-[#1D1B30]'
+                                    : 'border-[#E6E2FA] bg-[#FAF9FF]'
+                                  : isDark
+                                  ? 'border-[#252739] bg-[#141622] opacity-70'
+                                  : 'border-[#ECECF4] bg-[#F7F7FA] opacity-70'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-[15px] font-bold">{pkg.name}</h3>
                                 <span
-                                  className="inline-block h-2.5 w-2.5 rounded-full"
-                                  style={{ backgroundColor: plan.accent }}
-                                />
-                                <h3 className="mt-1.5 text-[16px] font-bold">{plan.name}</h3>
-                                <p className={`mt-0.5 text-[12px] ${mutedText}`}>{plan.tagline}</p>
+                                  className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                                    pkg.is_active
+                                      ? isDark
+                                        ? 'bg-[#173028] text-[#4ADE80]'
+                                        : 'bg-[#E7F9EE] text-[#15803D]'
+                                      : isDark
+                                      ? 'bg-[#2A2C3E] text-[#9A9EB8]'
+                                      : 'bg-[#F0F1F6] text-[#747892]'
+                                  }`}
+                                >
+                                  {pkg.is_active ? 'Active' : 'Hidden'}
+                                </span>
                               </div>
-                              <SoftSwitch
-                                checked={plan.enabled}
-                                onChange={(next) => updatePlanField(plan.id, 'enabled', next)}
-                                ariaLabel={`Enable ${plan.name}`}
-                                isDark={isDark}
-                              />
+                              <p className="mt-3 text-[22px] font-extrabold leading-none">
+                                {pkg.coins}{' '}
+                                <span className={`text-[12.5px] font-semibold ${mutedText}`}>coins</span>
+                              </p>
+                              <p className="mt-1.5 text-[14px] font-bold text-[#8370F7]">
+                                {pkg.price_mmk.toLocaleString()} MMK
+                              </p>
+                              <p className={`mt-1.5 text-[11.5px] ${mutedText}`}>{pkg.subtitle}</p>
                             </div>
-
-                            <div className="mt-4 space-y-3">
-                              <div>
-                                <label className={`mb-1 block text-[11.5px] font-semibold ${mutedText}`}>
-                                  Monthly Price (USD)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={plan.monthlyUsd}
-                                  onChange={(e) =>
-                                    updatePlanField(
-                                      plan.id,
-                                      'monthlyUsd',
-                                      Math.max(0, Number(e.target.value))
-                                    )
-                                  }
-                                  className={inputClass}
-                                />
-                              </div>
-
-                              <div>
-                                <label className={`mb-1 block text-[11.5px] font-semibold ${mutedText}`}>
-                                  Monthly Coin Allowance
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  step={50}
-                                  value={plan.monthlyCoins}
-                                  onChange={(e) =>
-                                    updatePlanField(
-                                      plan.id,
-                                      'monthlyCoins',
-                                      Math.max(0, Number(e.target.value))
-                                    )
-                                  }
-                                  className={inputClass}
-                                />
-                              </div>
-
-                              <div>
-                                <label className={`mb-1 block text-[11.5px] font-semibold ${mutedText}`}>
-                                  Max File Upload (MB)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={5}
-                                  max={100}
-                                  value={plan.maxUploadMb}
-                                  onChange={(e) =>
-                                    updatePlanField(
-                                      plan.id,
-                                      'maxUploadMb',
-                                      Math.max(5, Number(e.target.value))
-                                    )
-                                  }
-                                  className={inputClass}
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      )}
                     </section>
                   </>
                 )}

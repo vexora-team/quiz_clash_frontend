@@ -47,32 +47,30 @@ import type { ApiAdminQuizSummary, ApiAdminStats, UserProfile } from '../types/q
 type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'quizzes' | 'analytics' | 'settings';
 type UserStatus = 'Active' | 'Suspended' | 'Pending';
 type StatusFilter = 'all' | UserStatus;
-type PlanSegmentKey = 'pro' | 'plus' | 'ultra' | 'free';
+type StatusSliceKey = 'active' | 'admin' | 'pending' | 'suspended';
 
 interface AdminUserRow {
   rowKey: string;
-  dbId?: number;
+  dbId: number;
   name: string;
   email: string;
   role: 'user' | 'admin';
   status: UserStatus;
   quizzesGenerated: number;
   coinBalance: number;
-  lastActive: string;
+  verifiedLabel: string;
   joined: string;
   avatarBg: string;
   avatarText: string;
-  isSample?: boolean;
 }
 
-interface ActivityPoint {
+interface SignupMonthPoint {
   month: string;
-  rate: number;
-  isPeak?: boolean;
+  count: number;
 }
 
-interface UserPlanSlice {
-  key: PlanSegmentKey;
+interface StatusSlice {
+  key: StatusSliceKey;
   label: string;
   count: number;
   percent: number;
@@ -101,143 +99,6 @@ const AVATAR_PALETTES: { bg: string; text: string }[] = [
   { bg: '#C9E5FF', text: '#1666B5' },
   { bg: '#DCF7E7', text: '#1B824E' },
   { bg: '#E3ECFF', text: '#355ED1' }
-];
-
-const SAMPLE_USERS: AdminUserRow[] = [
-  {
-    rowKey: 'sample-1',
-    name: 'Aye Chan',
-    email: 'aye.chan@example.com',
-    role: 'user',
-    status: 'Active',
-    quizzesGenerated: 48,
-    coinBalance: 1240,
-    lastActive: '2 min ago',
-    joined: 'Nov 18, 2026',
-    avatarBg: '#E5E2FF',
-    avatarText: '#5B4FE6',
-    isSample: true
-  },
-  {
-    rowKey: 'sample-2',
-    name: 'Min Thu',
-    email: 'min.thu@example.com',
-    role: 'user',
-    status: 'Active',
-    quizzesGenerated: 31,
-    coinBalance: 680,
-    lastActive: '18 min ago',
-    joined: 'Nov 12, 2026',
-    avatarBg: '#D6EDFF',
-    avatarText: '#1D6EC1',
-    isSample: true
-  },
-  {
-    rowKey: 'sample-3',
-    name: 'Su Su',
-    email: 'susu@example.com',
-    role: 'user',
-    status: 'Suspended',
-    quizzesGenerated: 12,
-    coinBalance: 85,
-    lastActive: '4 days ago',
-    joined: 'Oct 29, 2026',
-    avatarBg: '#FDE0E1',
-    avatarText: '#C63643',
-    isSample: true
-  },
-  {
-    rowKey: 'sample-4',
-    name: 'Htet Naing',
-    email: 'htet.naing@example.com',
-    role: 'user',
-    status: 'Pending',
-    quizzesGenerated: 0,
-    coinBalance: 100,
-    lastActive: 'Never',
-    joined: 'Dec 1, 2026',
-    avatarBg: '#ECEEF3',
-    avatarText: '#5A6174',
-    isSample: true
-  },
-  {
-    rowKey: 'sample-5',
-    name: 'Ei Ei',
-    email: 'ei.ei@example.com',
-    role: 'user',
-    status: 'Active',
-    quizzesGenerated: 76,
-    coinBalance: 2450,
-    lastActive: 'Yesterday',
-    joined: 'Sep 23, 2026',
-    avatarBg: '#DCD8FF',
-    avatarText: '#594BE0',
-    isSample: true
-  },
-  {
-    rowKey: 'sample-6',
-    name: 'Alex Morgan',
-    email: 'alex.m@example.com',
-    role: 'user',
-    status: 'Active',
-    quizzesGenerated: 54,
-    coinBalance: 1890,
-    lastActive: '1 hour ago',
-    joined: 'Oct 14, 2026',
-    avatarBg: '#C9E5FF',
-    avatarText: '#1666B5',
-    isSample: true
-  },
-  {
-    rowKey: 'sample-7',
-    name: 'Maya Chen',
-    email: 'maya.c@example.com',
-    role: 'user',
-    status: 'Active',
-    quizzesGenerated: 92,
-    coinBalance: 3120,
-    lastActive: '3 hours ago',
-    joined: 'Aug 02, 2026',
-    avatarBg: '#DCF7E7',
-    avatarText: '#1B824E',
-    isSample: true
-  },
-  {
-    rowKey: 'sample-8',
-    name: 'Daniel Kim',
-    email: 'daniel.k@example.com',
-    role: 'user',
-    status: 'Active',
-    quizzesGenerated: 22,
-    coinBalance: 450,
-    lastActive: 'Yesterday',
-    joined: 'Nov 05, 2026',
-    avatarBg: '#E3ECFF',
-    avatarText: '#355ED1',
-    isSample: true
-  }
-];
-
-const ACTIVITY_TREND: ActivityPoint[] = [
-  { month: 'N', rate: 94.6 },
-  { month: 'D', rate: 94.9 },
-  { month: 'J', rate: 95.6 },
-  { month: 'F', rate: 94.8 },
-  { month: 'M', rate: 95.3 },
-  { month: 'A', rate: 95.8 },
-  { month: 'M', rate: 96.1 },
-  { month: 'J', rate: 95.4 },
-  { month: 'J', rate: 96.4, isPeak: true },
-  { month: 'A', rate: 95.7 },
-  { month: 'S', rate: 95.2 },
-  { month: 'O', rate: 96.0 }
-];
-
-const USER_PLAN_SLICES: UserPlanSlice[] = [
-  { key: 'pro', label: 'Pro plan', count: 280, percent: 52, color: '#6D5CE7' },
-  { key: 'plus', label: 'Plus plan', count: 145, percent: 27, color: '#9D8FF5' },
-  { key: 'ultra', label: 'Ultra plan', count: 68, percent: 13, color: '#C7C0FA' },
-  { key: 'free', label: 'Free tier', count: 44, percent: 8, color: '#E2DFFD' }
 ];
 
 function getInitials(name: string): string {
@@ -308,11 +169,10 @@ export const AdminUser: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [includeSampleRows, setIncludeSampleRows] = useState<boolean>(true);
   const [rowsPerPage, setRowsPerPage] = useState<number>(10);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [openActionRowKey, setOpenActionRowKey] = useState<string | null>(null);
-  const [selectedSlice, setSelectedSlice] = useState<PlanSegmentKey>('pro');
+  const [selectedSlice, setSelectedSlice] = useState<StatusSliceKey>('active');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -375,36 +235,27 @@ export const AdminUser: React.FC = () => {
         status,
         quizzesGenerated: quizCountByOwner.get(u.id) ?? 0,
         coinBalance: u.coins ?? 0,
-        lastActive: status === 'Pending' ? 'Never' : 'Active now',
-        joined: formatDateLabel(u.email_verified_at),
+        verifiedLabel: u.email_verified_at ? formatDateLabel(u.email_verified_at) : 'Unverified',
+        joined: formatDateLabel(u.created_at || u.email_verified_at),
         avatarBg: palette.bg,
-        avatarText: palette.text,
-        isSample: false
+        avatarText: palette.text
       };
     });
   }, [dbUsers, quizCountByOwner]);
 
-  const combinedRows = useMemo<AdminUserRow[]>(() => {
-    if (!includeSampleRows) return liveRows;
-    const existingEmails = new Set(liveRows.map((r) => r.email.toLowerCase()));
-    const filteredSamples = SAMPLE_USERS.filter(
-      (s) => !existingEmails.has(s.email.toLowerCase())
-    );
-    return [...liveRows, ...filteredSamples];
-  }, [liveRows, includeSampleRows]);
-
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return combinedRows.filter((row) => {
+    return liveRows.filter((row) => {
       if (statusFilter !== 'all' && row.status !== statusFilter) return false;
       if (!q) return true;
       return (
         row.name.toLowerCase().includes(q) ||
         row.email.toLowerCase().includes(q) ||
-        row.status.toLowerCase().includes(q)
+        row.status.toLowerCase().includes(q) ||
+        row.role.toLowerCase().includes(q)
       );
     });
-  }, [combinedRows, searchQuery, statusFilter]);
+  }, [liveRows, searchQuery, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / rowsPerPage));
   const safePage = Math.min(currentPage, totalPages);
@@ -421,77 +272,129 @@ export const AdminUser: React.FC = () => {
     if (safePage > 3) pages.push('ellipsis');
     const start = Math.max(2, safePage - 1);
     const end = Math.min(totalPages - 1, safePage + 1);
-    for (let p = start; p <= end; p += 1) {
-      pages.push(p);
-    }
+    for (let p = start; p <= end; p++) pages.push(p);
     if (safePage < totalPages - 2) pages.push('ellipsis');
     pages.push(totalPages);
     return pages;
-  }, [safePage, totalPages]);
+  }, [totalPages, safePage]);
 
-  const totalUsersCount = includeSampleRows
-    ? combinedRows.length
-    : stats?.total_users ?? dbUsers.length;
-  const activeTodayCount = useMemo(
-    () => combinedRows.filter((r) => r.status === 'Active').length,
-    [combinedRows]
-  );
-  const suspendedCount = useMemo(
-    () => combinedRows.filter((r) => r.status === 'Suspended').length,
-    [combinedRows]
-  );
-  const pendingCount = useMemo(
-    () => combinedRows.filter((r) => r.status === 'Pending').length,
-    [combinedRows]
-  );
-  const newThisMonthCount = useMemo(
-    () => Math.max(liveRows.length, Math.round(totalUsersCount * 0.38)),
-    [liveRows.length, totalUsersCount]
-  );
+  // 100% Real KPI counts from DB
+  const totalUsersCount = stats?.total_users ?? dbUsers.length;
+  const activeUsersCount = stats?.active_users ?? liveRows.filter((r) => r.status === 'Active').length;
+  const suspendedCount = liveRows.filter((r) => r.status === 'Suspended').length;
+  const pendingCount = liveRows.filter((r) => r.status === 'Pending').length;
+  const newThisMonthCount = useMemo(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    return dbUsers.filter((u) => {
+      const iso = u.created_at || u.email_verified_at;
+      if (!iso) return false;
+      const d = new Date(iso);
+      return !Number.isNaN(d.getTime()) && d.getFullYear() === y && d.getMonth() === m;
+    }).length;
+  }, [dbUsers]);
+
   const activeRatePct =
-    totalUsersCount > 0 ? Math.round((activeTodayCount / totalUsersCount) * 100) : 0;
+    totalUsersCount > 0 ? Math.round((activeUsersCount / totalUsersCount) * 100) : 0;
 
-  const activePlanSlice = useMemo(
-    () => USER_PLAN_SLICES.find((s) => s.key === selectedSlice) ?? USER_PLAN_SLICES[0],
-    [selectedSlice]
-  );
+  // Real 6-month signup trend computed from dbUsers.created_at
+  const monthlySignupTrend = useMemo<SignupMonthPoint[]>(() => {
+    const now = new Date();
+    const buckets: { year: number; month: number; label: string; count: number }[] = [];
+    for (let offset = 5; offset >= 0; offset--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      buckets.push({
+        year: d.getFullYear(),
+        month: d.getMonth(),
+        label: d.toLocaleDateString('en-US', { month: 'short' }),
+        count: 0
+      });
+    }
+    for (const u of dbUsers) {
+      const iso = u.created_at || u.email_verified_at;
+      if (!iso) continue;
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) continue;
+      const target = buckets.find((b) => b.year === d.getFullYear() && b.month === d.getMonth());
+      if (target) target.count += 1;
+    }
+    return buckets.map((b) => ({ month: b.label, count: b.count }));
+  }, [dbUsers]);
 
-  const totalPlanUsers = useMemo(
-    () => USER_PLAN_SLICES.reduce((acc, item) => acc + item.count, 0),
-    []
-  );
+  const miniBarHeights = useMemo(() => {
+    const maxVal = Math.max(1, ...monthlySignupTrend.map((p) => p.count));
+    return monthlySignupTrend.map((p) => Math.max(18, Math.round((p.count / maxVal) * 100)));
+  }, [monthlySignupTrend]);
 
-  const planArcs = useMemo(() => {
-    const gapDeg = 6;
-    const usableDeg = 360 - gapDeg * USER_PLAN_SLICES.length;
-    const startBase = 8;
+  // Real Status/Role donut slices computed from dbUsers
+  const statusSlices = useMemo<StatusSlice[]>(() => {
+    const total = Math.max(1, liveRows.length);
+    const activeStandard = liveRows.filter((r) => r.status === 'Active' && r.role !== 'admin').length;
+    const admins = liveRows.filter((r) => r.role === 'admin' && r.status !== 'Suspended').length;
+    const pending = liveRows.filter((r) => r.status === 'Pending').length;
+    const suspended = liveRows.filter((r) => r.status === 'Suspended').length;
 
-    return USER_PLAN_SLICES.map((slice, idx) => {
-      const priorOffset = USER_PLAN_SLICES.slice(0, idx).reduce(
-        (acc, prev) => acc + Math.max(10, (prev.percent / 100) * usableDeg) + gapDeg,
-        0
-      );
-      const sweep = Math.max(10, (slice.percent / 100) * usableDeg);
-      const startAngle = startBase + priorOffset;
-      const endAngle = startAngle + sweep;
+    return [
+      {
+        key: 'active',
+        label: 'Active Users',
+        count: activeStandard,
+        percent: Math.round((activeStandard / total) * 100),
+        color: '#6D5CE7'
+      },
+      {
+        key: 'admin',
+        label: 'Admins',
+        count: admins,
+        percent: Math.round((admins / total) * 100),
+        color: '#9D8FF5'
+      },
+      {
+        key: 'pending',
+        label: 'Pending',
+        count: pending,
+        percent: Math.round((pending / total) * 100),
+        color: '#C7C0FA'
+      },
+      {
+        key: 'suspended',
+        label: 'Suspended',
+        count: suspended,
+        percent: Math.round((suspended / total) * 100),
+        color: '#E55365'
+      }
+    ];
+  }, [liveRows]);
+
+  const activeSlice =
+    statusSlices.find((s) => s.key === selectedSlice) ?? statusSlices[0];
+
+  const statusArcs = useMemo(() => {
+    const nonZero = statusSlices.filter((s) => s.count > 0);
+    const total = nonZero.reduce((acc, s) => acc + s.count, 0);
+    if (total === 0) return [];
+    const gap = nonZero.length > 1 ? 8 : 0;
+    const usable = 360 - gap * nonZero.length;
+    const spans = nonZero.map((s) => Math.max(10, (s.count / total) * usable));
+    return nonZero.map((slice, idx) => {
+      const start =
+        -10 + spans.slice(0, idx).reduce((acc, s) => acc + s + gap, 0) + gap / 2;
+      const end = Math.min(start + 358, start + spans[idx]);
       return {
         slice,
-        path: describeArc(100, 100, 72, startAngle, endAngle)
+        path: describeArc(100, 100, 72, start, end)
       };
     });
-  }, []);
+  }, [statusSlices]);
 
-  const handleToggleSuspend = async (row: AdminUserRow) => {
-    if (!row.dbId) {
-      showToast('Sample preview row — real suspend works on database users.', 'info');
-      return;
-    }
+  const handleToggleActive = async (row: AdminUserRow) => {
     const nextActive = row.status === 'Suspended';
     try {
       const updated = await api.updateAdminUser(row.dbId, { is_active: nextActive }, uiLanguage);
       setDbUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       showToast(
-        nextActive ? `${row.name} has been reactivated.` : `${row.name} has been suspended.`,
+        nextActive ? `Activated ${row.name}.` : `Suspended ${row.name}.`,
         'success'
       );
       void loadData();
@@ -501,10 +404,6 @@ export const AdminUser: React.FC = () => {
   };
 
   const handleToggleRole = async (row: AdminUserRow) => {
-    if (!row.dbId) {
-      showToast('Sample preview row — role changes apply to database users.', 'info');
-      return;
-    }
     const nextRole = row.role === 'admin' ? 'user' : 'admin';
     try {
       const updated = await api.updateAdminUser(row.dbId, { role: nextRole }, uiLanguage);
@@ -517,10 +416,6 @@ export const AdminUser: React.FC = () => {
   };
 
   const handleDeleteUser = (row: AdminUserRow) => {
-    if (!row.dbId) {
-      showToast('Sample preview row — delete applies to database users.', 'info');
-      return;
-    }
     openModal({
       title: 'Delete user account?',
       message: `Permanently delete ${row.name} (${row.email}) and all of their quizzes and attempts?`,
@@ -528,7 +423,7 @@ export const AdminUser: React.FC = () => {
       onConfirm: () => {
         void (async () => {
           try {
-            await api.deleteAdminUser(row.dbId!, uiLanguage);
+            await api.deleteAdminUser(row.dbId, uiLanguage);
             setDbUsers((prev) => prev.filter((u) => u.id !== row.dbId));
             showToast(`Deleted user ${row.email}.`, 'success');
             void loadData();
@@ -541,7 +436,7 @@ export const AdminUser: React.FC = () => {
   };
 
   const handleExportCsv = () => {
-    const header = ['Name', 'Email', 'Role', 'Status', 'Quizzes Generated', 'Coin Balance', 'Last Active', 'Joined'];
+    const header = ['Name', 'Email', 'Role', 'Status', 'Quizzes Generated', 'Coin Balance', 'Verified', 'Joined'];
     const lines = [
       header.join(','),
       ...filteredRows.map((r) =>
@@ -552,7 +447,7 @@ export const AdminUser: React.FC = () => {
           r.status,
           r.quizzesGenerated,
           r.coinBalance,
-          `"${r.lastActive}"`,
+          `"${r.verifiedLabel}"`,
           `"${r.joined}"`
         ].join(',')
       )
@@ -615,7 +510,6 @@ export const AdminUser: React.FC = () => {
   const renderSidebarContent = (isMobile: boolean) => (
     <div className="flex h-full flex-col justify-between px-3.5 py-5">
       <div>
-        {/* Brand Row */}
         <div
           className={`mb-7 flex items-center ${
             !isMobile && sidebarCollapsed ? 'justify-center' : 'justify-between px-1.5'
@@ -648,7 +542,6 @@ export const AdminUser: React.FC = () => {
           )}
         </div>
 
-        {/* Nav Links */}
         <nav className="flex flex-col gap-1.5" aria-label="Admin navigation">
           {ADMIN_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -699,7 +592,6 @@ export const AdminUser: React.FC = () => {
         </nav>
       </div>
 
-      {/* Bottom Links + Theme Pill */}
       <div className="flex flex-col gap-4 pt-6">
         <div className="flex flex-col gap-1">
           <button
@@ -735,7 +627,6 @@ export const AdminUser: React.FC = () => {
           </button>
         </div>
 
-        {/* Circular Light / Dark Theme Pill */}
         <div
           className={`flex items-center ${
             !isMobile && sidebarCollapsed ? 'justify-center' : 'px-1.5'
@@ -780,23 +671,19 @@ export const AdminUser: React.FC = () => {
     </div>
   );
 
-  const showingFrom = filteredRows.length === 0 ? 0 : (safePage - 1) * rowsPerPage + 1;
-  const showingTo = Math.min(safePage * rowsPerPage, filteredRows.length);
-
   return (
     <div
       className={`fixed inset-0 z-[100] flex overflow-hidden transition-colors ${
         isDark ? 'bg-[#10111A] text-[#F2F3FA]' : 'bg-[#F8F8FC] text-[#1C1E2E]'
       }`}
     >
-      {/* Desktop Left Sidebar (identical shell to AdminPage.tsx) */}
+      {/* Desktop Left Sidebar */}
       <aside
         className={`relative hidden h-full shrink-0 border-r transition-[width] duration-200 lg:block ${sidebarBg} ${
           sidebarCollapsed ? 'w-[78px]' : 'w-[228px]'
         }`}
       >
         {renderSidebarContent(false)}
-
         <button
           type="button"
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -811,7 +698,7 @@ export const AdminUser: React.FC = () => {
         </button>
       </aside>
 
-      {/* Mobile Slide-Over Sidebar Drawer */}
+      {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-[120] lg:hidden">
           <button
@@ -829,7 +716,7 @@ export const AdminUser: React.FC = () => {
       {/* Right Scrollable Main Area */}
       <div className="admin-page-enter flex min-w-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-          {/* Top Header Row (matching Image 1: Title + Subtitle left, Search + Export + Profile right) */}
+          {/* Header */}
           <header
             style={adminPopStyle(0)}
             className="admin-pop-card flex flex-wrap items-center justify-between gap-4"
@@ -851,20 +738,19 @@ export const AdminUser: React.FC = () => {
                 <h1 className="text-[24px] font-bold leading-tight tracking-tight sm:text-[28px]">
                   Users
                 </h1>
-                <p className={`mt-0.5 text-[13px] ${mutedText}`}>
-                  {totalUsersCount.toLocaleString()} users · {activeTodayCount.toLocaleString()} active ·{' '}
-                  {loading ? 'syncing…' : 'synced from database'}
+                <p className={`mt-0.5 text-[12.5px] ${mutedText}`}>
+                  {totalUsersCount.toLocaleString()} database accounts ·{' '}
+                  {stats?.total_quizzes?.toLocaleString() ?? dbQuizzes.length} quizzes generated
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {/* Search Pill */}
               <div
-                className={`flex h-10 w-full items-center gap-2 rounded-full border px-3.5 sm:w-64 ${
+                className={`flex h-10 items-center gap-2 rounded-full border px-4 transition-colors ${
                   isDark
-                    ? 'border-[#2A2C3E] bg-[#181A26]'
-                    : 'border-[#E5E6F2] bg-white'
+                    ? 'border-[#2A2C3E] bg-[#181A26] focus-within:border-[#8370F7]'
+                    : 'border-[#E5E6F2] bg-white focus-within:border-[#8370F7]'
                 }`}
               >
                 <Search size={15} className={mutedText} aria-hidden="true" />
@@ -875,18 +761,15 @@ export const AdminUser: React.FC = () => {
                     setSearchQuery(e.target.value);
                     setCurrentPage(1);
                   }}
-                  placeholder="Search users or emails"
-                  aria-label="Search users or emails"
-                  className="w-full bg-transparent text-[13px] outline-none placeholder:text-[#969AB3]"
+                  placeholder="Search users or email..."
+                  aria-label="Search users or email"
+                  className="w-40 bg-transparent text-[13px] outline-none sm:w-56"
                 />
                 {searchQuery && (
                   <button
                     type="button"
+                    onClick={() => setSearchQuery('')}
                     aria-label="Clear search"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setCurrentPage(1);
-                    }}
                     className={mutedText}
                   >
                     <X size={14} />
@@ -939,7 +822,6 @@ export const AdminUser: React.FC = () => {
             </div>
           </header>
 
-          {/* Error Banner */}
           {error && (
             <div
               role="alert"
@@ -956,12 +838,12 @@ export const AdminUser: React.FC = () => {
             </div>
           )}
 
-          {/* Row 1: 4 KPI Cards (Total User, Active Today, New This Month, Suspended) matching Image 1 */}
+          {/* Row 1: 4 Real KPI Cards */}
           <section
             aria-label="User summary statistics"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
           >
-            {/* Card 1: Total User + circular ring */}
+            {/* Card 1: Total User */}
             <article
               style={adminPopStyle(1)}
               className={`admin-pop-card flex items-center justify-between gap-3 rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] transition-shadow hover:shadow-[0_12px_28px_rgba(131,112,247,0.12)] ${surfaceCard}`}
@@ -972,7 +854,7 @@ export const AdminUser: React.FC = () => {
                   {loading ? '…' : <RollingNumber value={totalUsersCount} delayMs={180} />}
                 </div>
                 <p className={`mt-2 text-[11.5px] ${mutedText}`}>
-                  {stats?.verified_users?.toLocaleString() ?? activeTodayCount} verified accounts
+                  {stats?.verified_users?.toLocaleString() ?? 0} verified accounts
                 </p>
               </div>
               <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
@@ -1002,7 +884,7 @@ export const AdminUser: React.FC = () => {
               </div>
             </article>
 
-            {/* Card 2: Active Today + mini vertical bars */}
+            {/* Card 2: Active Users */}
             <article
               style={adminPopStyle(2)}
               className={`admin-pop-card flex items-center justify-between gap-3 rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] transition-shadow hover:shadow-[0_12px_28px_rgba(131,112,247,0.12)] ${surfaceCard}`}
@@ -1010,19 +892,19 @@ export const AdminUser: React.FC = () => {
               <div className="min-w-0">
                 <p className={`text-[12.5px] font-medium ${mutedText}`}>Active Today</p>
                 <div className="mt-1.5 text-[28px] font-bold leading-none tracking-tight sm:text-[30px]">
-                  {loading ? '…' : <RollingNumber value={activeTodayCount} delayMs={270} />}
+                  {loading ? '…' : <RollingNumber value={activeUsersCount} delayMs={270} />}
                 </div>
                 <p className={`mt-2 text-[11.5px] ${mutedText}`}>
-                  {activeTodayCount} of {totalUsersCount} active users
+                  {activeUsersCount} of {totalUsersCount} active accounts
                 </p>
               </div>
               <div className="flex h-12 shrink-0 items-end gap-1.5" aria-hidden="true">
-                {[38, 52, 46, 68, 82, 100].map((h, i) => (
+                {miniBarHeights.map((h, i) => (
                   <span
                     key={i}
                     style={{ height: `${h}%` }}
                     className={`w-1.5 rounded-full ${
-                      i === 5
+                      i === miniBarHeights.length - 1
                         ? 'bg-[#6D5CE7]'
                         : isDark
                         ? 'bg-[#3A3569]'
@@ -1033,7 +915,7 @@ export const AdminUser: React.FC = () => {
               </div>
             </article>
 
-            {/* Card 3: New This Month + mini sparkline */}
+            {/* Card 3: New This Month */}
             <article
               style={adminPopStyle(3)}
               className={`admin-pop-card flex items-center justify-between gap-3 rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] transition-shadow hover:shadow-[0_12px_28px_rgba(131,112,247,0.12)] ${surfaceCard}`}
@@ -1044,7 +926,7 @@ export const AdminUser: React.FC = () => {
                   {loading ? '…' : <RollingNumber value={newThisMonthCount} delayMs={360} />}
                 </div>
                 <p className="mt-2 text-[11.5px] font-medium text-[#6D5CE7]">
-                  +14.2% vs last month
+                  Joined this calendar month
                 </p>
               </div>
               <svg viewBox="0 0 74 34" className="h-9 w-[74px] shrink-0 overflow-visible" aria-hidden="true">
@@ -1059,7 +941,7 @@ export const AdminUser: React.FC = () => {
               </svg>
             </article>
 
-            {/* Card 4: Suspended + ratio ring */}
+            {/* Card 4: Suspended */}
             <article
               style={adminPopStyle(4)}
               className={`admin-pop-card flex items-center justify-between gap-3 rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] transition-shadow hover:shadow-[0_12px_28px_rgba(131,112,247,0.12)] ${surfaceCard}`}
@@ -1092,7 +974,7 @@ export const AdminUser: React.FC = () => {
                     strokeWidth="5"
                     strokeLinecap="round"
                     strokeDasharray={`${
-                      totalUsersCount > 0
+                      totalUsersCount > 0 && suspendedCount > 0
                         ? Math.max(12, (suspendedCount / totalUsersCount) * 138.2)
                         : 0
                     } 138.2`}
@@ -1105,11 +987,11 @@ export const AdminUser: React.FC = () => {
             </article>
           </section>
 
-          {/* Row 2: Main 12-Col Layout — Left (Watch Banner + Image-2 User Table) & Right (Image-1 Side Charts) */}
+          {/* Row 2: Main 12-Col Layout */}
           <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            {/* Left Column (8 cols on xl) */}
+            {/* Left Column (8 cols) */}
             <div className="flex min-w-0 flex-col gap-5 xl:col-span-8">
-              {/* Purple Gradient Watch Banner (matching Image 1's Orchestrator Banner) */}
+              {/* Account Watch Banner */}
               <div
                 style={adminPopStyle(5)}
                 className="admin-pop-card flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#2D246B] via-[#3A2F8B] to-[#5648B6] px-4 py-3 text-white shadow-[0_8px_24px_rgba(58,47,139,0.22)]"
@@ -1123,7 +1005,7 @@ export const AdminUser: React.FC = () => {
                       USER MONITOR · ACCOUNT WATCH
                     </div>
                     <p className="text-[13px] font-medium leading-snug text-white/95">
-                      {suspendedCount} suspended and {pendingCount} pending user accounts need admin attention.
+                      {suspendedCount} suspended and {pendingCount} pending user accounts in database.
                     </p>
                   </div>
                 </div>
@@ -1140,12 +1022,11 @@ export const AdminUser: React.FC = () => {
                 </button>
               </div>
 
-              {/* User Table Card (matching Image 2 exactly!) */}
+              {/* Real User Table Card */}
               <article
                 style={adminPopStyle(6)}
                 className={`admin-pop-card overflow-hidden rounded-3xl border shadow-[0_2px_12px_rgba(18,20,40,0.03)] ${surfaceCard}`}
               >
-                {/* Filter Strip */}
                 <div
                   className={`flex flex-wrap items-center justify-between gap-2.5 border-b px-5 py-3.5 ${
                     isDark ? 'border-[#26283A]' : 'border-[#EFF0F6]'
@@ -1175,58 +1056,54 @@ export const AdminUser: React.FC = () => {
                       );
                     })}
                   </div>
-
-                  <label className={`inline-flex cursor-pointer items-center gap-2 text-xs ${mutedText}`}>
-                    <input
-                      type="checkbox"
-                      checked={includeSampleRows}
-                      onChange={(e) => {
-                        setIncludeSampleRows(e.target.checked);
-                        setCurrentPage(1);
-                      }}
-                      className="accent-[#6D5CE7]"
-                    />
-                    <span>Show sample preview rows</span>
-                  </label>
+                  <span className={`text-xs ${mutedText}`}>
+                    {filteredRows.length.toLocaleString()} real accounts
+                  </span>
                 </div>
 
-                {/* Responsive Table matching Image 2 columns & typography */}
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[740px] border-collapse text-left">
+                  <table className="w-full min-w-[780px] border-collapse text-left">
                     <thead>
                       <tr
                         className={`border-b text-[11px] font-semibold uppercase tracking-wider ${
                           isDark
                             ? 'border-[#26283A] bg-[#141622] text-[#8E93AE]'
-                            : 'border-[#EEF0F5] bg-[#F8F9FB] text-[#646B7D]'
+                            : 'border-[#EFF0F6] bg-[#F8F9FC] text-[#6A7185]'
                         }`}
                       >
                         <th className="py-3.5 pl-5 pr-3">USER</th>
                         <th className="px-3 py-3.5">STATUS</th>
                         <th className="px-3 py-3.5">QUIZZES GENERATED</th>
                         <th className="px-3 py-3.5">COIN BALANCE</th>
-                        <th className="px-3 py-3.5">LAST ACTIVE</th>
+                        <th className="px-3 py-3.5">VERIFIED</th>
                         <th className="px-3 py-3.5">JOINED</th>
                         <th className="py-3.5 pl-3 pr-5 text-right">ACTIONS</th>
                       </tr>
                     </thead>
-                    <tbody className={`divide-y ${isDark ? 'divide-[#242638]' : 'divide-[#F0F1F6]'}`}>
-                      {pagedRows.length === 0 ? (
+                    <tbody
+                      className={`divide-y ${isDark ? 'divide-[#232536]' : 'divide-[#F0F1F7]'}`}
+                    >
+                      {loading ? (
                         <tr>
-                          <td colSpan={7} className={`py-12 text-center text-sm ${mutedText}`}>
-                            No users match your current filter.
+                          <td colSpan={7} className={`py-10 text-center text-sm ${mutedText}`}>
+                            Loading users from database…
+                          </td>
+                        </tr>
+                      ) : pagedRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className={`py-10 text-center text-sm ${mutedText}`}>
+                            No users match your search or status filter.
                           </td>
                         </tr>
                       ) : (
                         pagedRows.map((row, rowIdx) => (
                           <tr
                             key={row.rowKey}
-                            style={adminPopStyle(rowIdx, { baseMs: 260, stepMs: 45 })}
+                            style={adminPopStyle(rowIdx, { baseMs: 220, stepMs: 40 })}
                             className={`admin-row-pop transition-colors ${
                               isDark ? 'hover:bg-[#1E2030]/70' : 'hover:bg-[#FAF9FF]'
                             }`}
                           >
-                            {/* USER */}
                             <td className="py-3.5 pl-5 pr-3">
                               <div className="flex items-center gap-3">
                                 <span
@@ -1256,45 +1133,37 @@ export const AdminUser: React.FC = () => {
                               </div>
                             </td>
 
-                            {/* STATUS */}
-                            <td className="px-3 py-3.5 whitespace-nowrap">
+                            <td className="whitespace-nowrap px-3 py-3.5">
                               {renderStatusPill(row.status)}
                             </td>
 
-                            {/* QUIZZES GENERATED */}
-                            <td className="px-3 py-3.5 whitespace-nowrap">
+                            <td className="whitespace-nowrap px-3 py-3.5">
                               <div className="inline-flex items-center gap-2 text-[14px] font-medium">
-                                <FileQuestion size={16} className={mutedText} aria-hidden="true" />
-                                <span>{row.quizzesGenerated.toLocaleString()}</span>
+                                <FileQuestion size={15} className={mutedText} aria-hidden="true" />
+                                <span className="tabular-nums">{row.quizzesGenerated}</span>
                               </div>
                             </td>
 
-                            {/* COIN BALANCE */}
-                            <td className="px-3 py-3.5 whitespace-nowrap">
+                            <td className="whitespace-nowrap px-3 py-3.5">
                               <div className="inline-flex items-center gap-1.5 font-mono text-[13.5px] font-medium">
                                 <CircleDollarSign
-                                  size={16}
-                                  className="text-[#C77D16]"
+                                  size={15}
+                                  className="text-[#D97706]"
                                   aria-hidden="true"
                                 />
                                 <span>{row.coinBalance.toLocaleString()}</span>
                               </div>
                             </td>
 
-                            {/* LAST ACTIVE */}
-                            <td className={`px-3 py-3.5 whitespace-nowrap text-[13.5px] ${mutedText}`}>
-                              <span className={row.lastActive === 'Never' ? 'italic' : ''}>
-                                {row.lastActive}
-                              </span>
+                            <td className={`whitespace-nowrap px-3 py-3.5 text-[13px] ${mutedText}`}>
+                              {row.verifiedLabel}
                             </td>
 
-                            {/* JOINED */}
-                            <td className={`px-3 py-3.5 whitespace-nowrap font-mono text-[13px] ${mutedText}`}>
+                            <td className={`whitespace-nowrap px-3 py-3.5 font-mono text-[12.5px] ${mutedText}`}>
                               {row.joined}
                             </td>
 
-                            {/* ACTIONS */}
-                            <td className="relative py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                            <td className="relative whitespace-nowrap py-3.5 pl-3 pr-5 text-right">
                               <button
                                 type="button"
                                 aria-label={`Actions for ${row.name}`}
@@ -1306,8 +1175,8 @@ export const AdminUser: React.FC = () => {
                                 }}
                                 className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
                                   isDark
-                                    ? 'text-[#9A9EB8] hover:bg-[#272A3E] hover:text-white'
-                                    : 'text-[#646B7D] hover:bg-[#F1F2F8] hover:text-[#1C1E2E]'
+                                    ? 'text-[#A0A4BC] hover:bg-[#24273A] hover:text-white'
+                                    : 'text-[#646A7D] hover:bg-[#F1F2F8] hover:text-[#1C1E2E]'
                                 }`}
                               >
                                 <MoreVertical size={16} />
@@ -1316,19 +1185,19 @@ export const AdminUser: React.FC = () => {
                               {openActionRowKey === row.rowKey && (
                                 <div
                                   onClick={(e) => e.stopPropagation()}
-                                  className={`absolute right-5 top-12 z-30 w-44 rounded-2xl border p-1.5 text-left shadow-xl ${
+                                  className={`absolute right-6 top-11 z-40 w-44 rounded-2xl border p-1.5 text-left text-xs shadow-xl ${
                                     isDark
-                                      ? 'border-[#2E3148] bg-[#1B1D2C] text-[#F0F1F8]'
-                                      : 'border-[#E6E7F2] bg-white text-[#1C1E2E]'
+                                      ? 'border-[#2E3046] bg-[#1A1C2A] text-[#F2F3FA]'
+                                      : 'border-[#E5E6F2] bg-white text-[#1C1E2E]'
                                   }`}
                                 >
                                   <button
                                     type="button"
                                     onClick={() => {
                                       setOpenActionRowKey(null);
-                                      void handleToggleSuspend(row);
+                                      void handleToggleActive(row);
                                     }}
-                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium hover:bg-[#8370F7]/10"
+                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 hover:bg-[#8370F7]/10"
                                   >
                                     {row.status === 'Suspended' ? (
                                       <>
@@ -1349,12 +1218,12 @@ export const AdminUser: React.FC = () => {
                                       setOpenActionRowKey(null);
                                       void handleToggleRole(row);
                                     }}
-                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium hover:bg-[#8370F7]/10"
+                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 hover:bg-[#8370F7]/10"
                                   >
                                     {row.role === 'admin' ? (
                                       <>
-                                        <ShieldOff size={14} className="text-[#6D5CE7]" />
-                                        <span>Demote to user</span>
+                                        <ShieldOff size={14} className="text-[#6B7280]" />
+                                        <span>Remove admin</span>
                                       </>
                                     ) : (
                                       <>
@@ -1370,7 +1239,7 @@ export const AdminUser: React.FC = () => {
                                       setOpenActionRowKey(null);
                                       handleDeleteUser(row);
                                     }}
-                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-[#DC2626] hover:bg-[#FEE2E2]/40"
+                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[#DC2626] hover:bg-[#FEE2E2]/60"
                                   >
                                     <Trash2 size={14} />
                                     <span>Delete user</span>
@@ -1385,17 +1254,18 @@ export const AdminUser: React.FC = () => {
                   </table>
                 </div>
 
-                {/* Pagination Footer (matching Image 2 bottom bar!) */}
+                {/* Pagination Footer */}
                 <div
                   className={`flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3.5 text-xs ${
-                    isDark ? 'border-[#26283A]' : 'border-[#EEF0F5]'
+                    isDark ? 'border-[#26283A]' : 'border-[#EFF0F6]'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-4">
                     <span className={mutedText}>
                       Showing{' '}
                       <strong className={isDark ? 'text-white' : 'text-[#1C1E2E]'}>
-                        {showingFrom}–{showingTo}
+                        {filteredRows.length === 0 ? 0 : (safePage - 1) * rowsPerPage + 1}–
+                        {Math.min(safePage * rowsPerPage, filteredRows.length)}
                       </strong>{' '}
                       of{' '}
                       <strong className={isDark ? 'text-white' : 'text-[#1C1E2E]'}>
@@ -1416,17 +1286,17 @@ export const AdminUser: React.FC = () => {
                           }}
                           className={`h-8 cursor-pointer appearance-none rounded-lg border pl-2.5 pr-7 text-xs font-medium outline-none ${
                             isDark
-                              ? 'border-[#2E3042] bg-[#1E202E] text-[#E5E7F2]'
-                              : 'border-[#E2E4EE] bg-[#F8F9FB] text-[#2F3247]'
+                              ? 'border-[#2E3044] bg-[#1E202E] text-[#F2F3FA]'
+                              : 'border-[#E2E4EF] bg-white text-[#1C1E2E]'
                           }`}
                         >
-                          {[8, 10, 25, 50].map((size) => (
+                          {[5, 10, 20, 50].map((n) => (
                             <option
-                              key={size}
-                              value={size}
-                              className={isDark ? 'bg-[#181A26] text-white' : 'bg-white text-[#1C1E2E]'}
+                              key={n}
+                              value={n}
+                              className={isDark ? 'bg-[#181A26]' : 'bg-white'}
                             >
-                              {size} / page
+                              {n} / page
                             </option>
                           ))}
                         </select>
@@ -1439,7 +1309,6 @@ export const AdminUser: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Page Numbers */}
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -1493,43 +1362,33 @@ export const AdminUser: React.FC = () => {
               </article>
             </div>
 
-            {/* Right Column (4 cols on xl — matching Image 1's two right-hand analytics cards) */}
+            {/* Right Column (4 cols — Real DB Charts) */}
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:col-span-4 xl:grid-cols-1">
-              {/* Right Top Card: Active User Retention Trend (matching Portfolio occupancy) */}
+              {/* Right Top Card: Real Monthly Signups Trend */}
               <article
                 style={adminPopStyle(7)}
                 className={`admin-pop-card rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] ${surfaceCard}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h2 className="text-[14.5px] font-semibold">User retention rate</h2>
+                    <h2 className="text-[14.5px] font-semibold">Monthly user signups</h2>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span className="text-[20px] font-bold tracking-tight">
-                        <RollingNumber value="96.0%" delayMs={640} />
+                        <RollingNumber value={newThisMonthCount} delayMs={640} />
                       </span>
-                      <span className="text-[11.5px] font-semibold text-[#16A34A]">
-                        +0.8 pts vs September
+                      <span className={`text-[11.5px] font-medium ${mutedText}`}>
+                        joined this month
                       </span>
                     </div>
                   </div>
-                  <span className={`text-[11.5px] font-medium ${mutedText}`}>12 months</span>
+                  <span className={`text-[11.5px] font-medium ${mutedText}`}>6 months</span>
                 </div>
 
-                <div className="relative mt-4 h-[175px] w-full">
-                  <div
-                    className={`pointer-events-none absolute right-5 top-1 z-10 rounded-full px-2.5 py-1 text-[10.5px] font-semibold shadow-sm ${
-                      isDark
-                        ? 'bg-[#26293D] text-white'
-                        : 'bg-[#F4F3FB] text-[#1C1E2E]'
-                    }`}
-                  >
-                    July · 96.4% · peak
-                  </div>
-
+                <div className="mt-4 h-[175px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart
-                      data={ACTIVITY_TREND}
-                      margin={{ top: 20, right: 8, left: -18, bottom: 0 }}
+                      data={monthlySignupTrend}
+                      margin={{ top: 14, right: 8, left: -18, bottom: 0 }}
                     >
                       <defs>
                         <linearGradient id="qcUserTrendFill" x1="0" y1="0" x2="0" y2="1">
@@ -1544,8 +1403,7 @@ export const AdminUser: React.FC = () => {
                         tick={{ fill: isDark ? '#8C90AA' : '#8E92A9', fontSize: 10.5 }}
                       />
                       <YAxis
-                        domain={[94, 97]}
-                        ticks={[94, 95.5, 97]}
+                        allowDecimals={false}
                         axisLine={false}
                         tickLine={false}
                         tick={{ fill: isDark ? '#8C90AA' : '#8E92A9', fontSize: 10 }}
@@ -1553,7 +1411,7 @@ export const AdminUser: React.FC = () => {
                       <Tooltip
                         content={({ active, payload }) => {
                           if (!active || !payload?.length) return null;
-                          const pt = payload[0]?.payload as ActivityPoint;
+                          const pt = payload[0]?.payload as SignupMonthPoint;
                           return (
                             <div
                               className={`rounded-xl border px-3 py-1.5 text-xs shadow-md ${
@@ -1562,69 +1420,41 @@ export const AdminUser: React.FC = () => {
                                   : 'border-[#E6E7F2] bg-white text-[#1C1E2E]'
                               }`}
                             >
-                              <span className="font-bold text-[#6D5CE7]">{pt.rate}%</span> active
+                              <span className="font-bold text-[#6D5CE7]">{pt.count}</span> users ({pt.month})
                             </div>
                           );
                         }}
                       />
                       <Area
                         type="monotone"
-                        dataKey="rate"
+                        dataKey="count"
                         stroke="#4E3EC8"
                         strokeWidth={2.2}
                         fill="url(#qcUserTrendFill)"
-                        dot={(props) => {
-                          const pt = props.payload as ActivityPoint;
-                          if (!pt.isPeak || props.cx == null || props.cy == null) {
-                            return <g key={`d-${props.index}`} />;
-                          }
-                          return (
-                            <circle
-                              key={`peak-${props.index}`}
-                              cx={props.cx}
-                              cy={props.cy}
-                              r={4.5}
-                              fill="#5B4BE0"
-                              stroke="#FFFFFF"
-                              strokeWidth={2}
-                            />
-                          );
-                        }}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
               </article>
 
-              {/* Right Bottom Card: Users by Plan Donut (matching Doors by type in Image 1) */}
+              {/* Right Bottom Card: Real Users by Account Status */}
               <article
                 style={adminPopStyle(8)}
                 className={`admin-pop-card flex flex-col justify-between rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] ${surfaceCard}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[14.5px] font-semibold">Users by plan</h2>
+                  <h2 className="text-[14.5px] font-semibold">Users by status</h2>
                   <span className={`text-[11.5px] font-medium ${mutedText}`}>
-                    {totalPlanUsers.toLocaleString()} users
+                    {liveRows.length.toLocaleString()} users
                   </span>
                 </div>
 
-                {/* Donut Ring + Floating Callout Pill */}
                 <div className="relative mx-auto my-5 flex h-[196px] w-[196px] items-center justify-center">
-                  <div
-                    className={`pointer-events-none absolute -right-4 top-2 z-10 rounded-full border px-3 py-1 text-[10.5px] font-semibold shadow-sm ${
-                      isDark
-                        ? 'border-[#33364D] bg-[#202336] text-white'
-                        : 'border-[#EAEAF5] bg-white text-[#1C1E2E]'
-                    }`}
-                  >
-                    {activePlanSlice.label} · {activePlanSlice.count} users
-                  </div>
-
                   <svg
                     viewBox="0 0 200 200"
                     className="h-full w-full overflow-visible"
                     role="img"
-                    aria-label="Users by plan breakdown"
+                    aria-label="Users by account status breakdown"
                   >
                     <circle
                       cx="100"
@@ -1634,8 +1464,8 @@ export const AdminUser: React.FC = () => {
                       stroke={isDark ? '#232638' : '#F3F3FA'}
                       strokeWidth="15"
                     />
-                    {planArcs.map(({ slice, path }) => {
-                      const isSelected = slice.key === selectedSlice;
+                    {statusArcs.map(({ slice, path }) => {
+                      const isSelected = slice.key === activeSlice.key;
                       return (
                         <path
                           key={slice.key}
@@ -1654,18 +1484,17 @@ export const AdminUser: React.FC = () => {
 
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                     <span className="text-[22px] font-bold leading-none">
-                      <RollingNumber value={`${activePlanSlice.percent}%`} delayMs={700} durationMs={860} />
+                      <RollingNumber value={`${activeSlice.percent}%`} delayMs={700} durationMs={860} />
                     </span>
                     <span className={`mt-1 text-[11px] font-medium ${mutedText}`}>
-                      {activePlanSlice.label}
+                      {activeSlice.label}
                     </span>
                   </div>
                 </div>
 
-                {/* Clean 4-row Breakdown List (matching Image 1 bottom-right list) */}
                 <div className="flex flex-col gap-2.5 pt-1 text-[12.5px]">
-                  {USER_PLAN_SLICES.map((slice) => {
-                    const isSelected = slice.key === selectedSlice;
+                  {statusSlices.map((slice) => {
+                    const isSelected = slice.key === activeSlice.key;
                     return (
                       <button
                         key={slice.key}

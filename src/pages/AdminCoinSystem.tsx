@@ -20,7 +20,6 @@ import {
   Plus,
   QrCode,
   RefreshCw,
-  RotateCcw,
   Search,
   Settings,
   Sparkles,
@@ -37,36 +36,16 @@ import { UserAvatar } from '../components/common';
 import { RollingNumber } from '../components/admin/AdminMotion';
 import { adminPopStyle } from '../components/admin/adminMotionStyles';
 import * as api from '../services/api';
-import type { ApiAdminPaymentRequest, PaymentRequestStatus } from '../types/quiz';
+import type {
+  ApiAdminCoinPackage,
+  ApiAdminPaymentMethod,
+  ApiAdminPaymentRequest,
+  CoinBadgeTone,
+  PaymentRequestStatus
+} from '../types/quiz';
 
 type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'quizzes' | 'analytics' | 'settings';
 type CoinTabId = 'packages' | 'qr_accounts' | 'slips';
-type BadgeTone = 'none' | 'primary' | 'dark';
-
-interface CoinPackage {
-  id: string;
-  name: string;
-  subtitle: string;
-  coins: number;
-  priceMmk: number;
-  badge: string;
-  badgeTone: BadgeTone;
-  featured: boolean;
-  perks: string[];
-  isActive: boolean;
-}
-
-interface QrPaymentAccount {
-  id: string;
-  providerKey: string;
-  name: string;
-  accountName: string;
-  accountNumber: string;
-  qrImageUrl: string | null;
-  note: string;
-  isActive: boolean;
-  accentColor: string;
-}
 
 interface PackageFormState {
   name: string;
@@ -74,239 +53,30 @@ interface PackageFormState {
   coins: string;
   priceMmk: string;
   badge: string;
-  badgeTone: BadgeTone;
+  badgeTone: CoinBadgeTone;
   featured: boolean;
   perksText: string;
   isActive: boolean;
 }
 
-const PACKAGES_STORAGE_KEY = 'qc_admin_coin_packages_v2';
-const QR_ACCOUNTS_STORAGE_KEY = 'qc_admin_qr_accounts_v1';
-const DEMO_SLIPS_STORAGE_KEY = 'qc_admin_demo_slips_v1';
+interface QrMethodDraft {
+  accountName: string;
+  accountNumber: string;
+  note: string;
+}
 
 const ADMIN_NAV_ITEMS: {
   id: AdminNavSection;
   label: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
 }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'users', label: 'Users', icon: Users },
-    { id: 'payments', label: 'Payments', icon: CreditCard },
-    { id: 'quizzes', label: 'Quizzes', icon: Target },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'settings', label: 'Settings', icon: Settings }
-  ];
-
-const DEFAULT_COIN_PACKAGES: CoinPackage[] = [
-  {
-    id: 'starter_pack',
-    name: 'Starter Pack',
-    subtitle: 'A simple first top-up for trying more quiz styles.',
-    coins: 25,
-    priceMmk: 2500,
-    badge: '',
-    badgeTone: 'none',
-    featured: false,
-    perks: [
-      'About 1–2 mixed quizzes',
-      'Instant balance update after approval',
-      'Payment slip supported'
-    ],
-    isActive: true
-  },
-  {
-    id: 'standard_pack',
-    name: 'Standard Pack',
-    subtitle: 'The best everyday option for regular study sessions.',
-    coins: 60,
-    priceMmk: 5000,
-    badge: 'MOST POPULAR',
-    badgeTone: 'primary',
-    featured: true,
-    perks: [
-      'About 4 mixed quizzes',
-      'Better value than Starter',
-      'Payment slip supported'
-    ],
-    isActive: true
-  },
-  {
-    id: 'pro_pack',
-    name: 'Pro Pack',
-    subtitle: 'More room for exam preparation and advanced questions.',
-    coins: 150,
-    priceMmk: 10000,
-    badge: '',
-    badgeTone: 'none',
-    featured: false,
-    perks: [
-      'About 10 mixed quizzes',
-      'Best value for frequent users',
-      'Payment slip supported'
-    ],
-    isActive: true
-  },
-  {
-    id: 'mega_pack',
-    name: 'Mega Pack',
-    subtitle: 'A high-value bundle for heavy quiz generation.',
-    coins: 350,
-    priceMmk: 20000,
-    badge: 'BEST VALUE',
-    badgeTone: 'dark',
-    featured: false,
-    perks: [
-      'About 23 mixed quizzes',
-      'Lowest cost per coin',
-      'Payment slip supported'
-    ],
-    isActive: true
-  }
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'users', label: 'Users', icon: Users },
+  { id: 'payments', label: 'Payments', icon: CreditCard },
+  { id: 'quizzes', label: 'Quizzes', icon: Target },
+  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'settings', label: 'Settings', icon: Settings }
 ];
-
-const DEFAULT_QR_ACCOUNTS: QrPaymentAccount[] = [
-  {
-    id: 'qr-kbzpay',
-    providerKey: 'kbzpay',
-    name: 'KBZPay',
-    accountName: 'QuizClash Official',
-    accountNumber: '09-7700-11223',
-    qrImageUrl: null,
-    note: 'Scan QR in KBZPay app and include your QuizClash email in memo.',
-    isActive: true,
-    accentColor: '#1E64D8'
-  },
-  {
-    id: 'qr-wavepay',
-    providerKey: 'wavepay',
-    name: 'WavePay',
-    accountName: 'QuizClash Official',
-    accountNumber: '09-7900-33445',
-    qrImageUrl: null,
-    note: 'Upload screenshot showing the WavePay transaction ID clearly.',
-    isActive: true,
-    accentColor: '#EAB308'
-  },
-  {
-    id: 'qr-ayapay',
-    providerKey: 'ayapay',
-    name: 'AYA Pay',
-    accountName: 'QuizClash Official',
-    accountNumber: '09-4400-55667',
-    qrImageUrl: null,
-    note: 'Scan AYA Pay QR and attach the payment receipt photo.',
-    isActive: true,
-    accentColor: '#D92D3A'
-  },
-  {
-    id: 'qr-uabpay',
-    providerKey: 'uabpay',
-    name: 'UAB Pay',
-    accountName: 'QuizClash Official',
-    accountNumber: '09-9900-88776',
-    qrImageUrl: null,
-    note: 'Scan UAB Pay QR and enter the 6+ digit reference number.',
-    isActive: true,
-    accentColor: '#16A34A'
-  }
-];
-
-function createMockReceiptSvg(
-  provider: string,
-  amountMmk: number,
-  txId: string,
-  sender: string
-): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="380" height="500" viewBox="0 0 380 500">
-    <rect width="380" height="500" rx="24" fill="#F4F6FB"/>
-    <rect x="20" y="20" width="340" height="460" rx="20" fill="#FFFFFF" stroke="#E5E9F2" stroke-width="2"/>
-    <rect x="20" y="20" width="340" height="92" rx="20" fill="#3B62D6"/>
-    <text x="190" y="60" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-size="20" font-weight="bold">${provider} Payment Slip</text>
-    <text x="190" y="88" text-anchor="middle" fill="#DCE6FF" font-family="Arial,sans-serif" font-size="13">Transfer Successful</text>
-    <text x="190" y="160" text-anchor="middle" fill="#141824" font-family="Arial,sans-serif" font-size="30" font-weight="bold">${amountMmk.toLocaleString()} MMK</text>
-    <text x="190" y="186" text-anchor="middle" fill="#16A34A" font-family="Arial,sans-serif" font-size="13" font-weight="bold">Completed · QR Scan</text>
-    <line x1="44" y1="214" x2="336" y2="214" stroke="#EAEEF5" stroke-width="1.5" stroke-dasharray="6 4"/>
-    <text x="48" y="252" fill="#7A8299" font-family="Arial,sans-serif" font-size="13">Recipient</text>
-    <text x="332" y="252" text-anchor="end" fill="#141824" font-family="Arial,sans-serif" font-size="13" font-weight="bold">QuizClash Official</text>
-    <text x="48" y="290" fill="#7A8299" font-family="Arial,sans-serif" font-size="13">Sender</text>
-    <text x="332" y="290" text-anchor="end" fill="#141824" font-family="Arial,sans-serif" font-size="13" font-weight="bold">${sender}</text>
-    <text x="48" y="328" fill="#7A8299" font-family="Arial,sans-serif" font-size="13">Transaction ID</text>
-    <text x="332" y="328" text-anchor="end" fill="#3B62D6" font-family="monospace" font-size="13" font-weight="bold">${txId}</text>
-    <rect x="48" y="366" width="284" height="72" rx="14" fill="#F4F6FB"/>
-    <text x="190" y="408" text-anchor="middle" fill="#5A637B" font-family="Arial,sans-serif" font-size="12" font-weight="bold">Verified QR Transfer Receipt</text>
-  </svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-const DEFAULT_DEMO_SLIPS: ApiAdminPaymentRequest[] = [
-  {
-    id: 1001,
-    user_id: 2,
-    user_display_name: 'Aye Chan',
-    user_email: 'aye.chan@example.com',
-    provider: 'kbzpay',
-    coins: 60,
-    amount_mmk: 5000,
-    sender_name: 'Aye Chan',
-    sender_phone: '09-7712-34567',
-    transaction_id: 'KBZ-20261215-88241',
-    receipt_image: createMockReceiptSvg('KBZPay', 5000, 'KBZ-20261215-88241', 'Aye Chan'),
-    note: 'Standard Pack (60 coins)',
-    status: 'pending',
-    admin_note: null,
-    reviewed_by: null,
-    reviewed_at: null,
-    created_at: new Date(Date.now() - 18 * 60 * 1000).toISOString()
-  },
-  {
-    id: 1002,
-    user_id: 3,
-    user_display_name: 'Min Thu',
-    user_email: 'min.thu@example.com',
-    provider: 'wavepay',
-    coins: 150,
-    amount_mmk: 10000,
-    sender_name: 'Min Thu',
-    sender_phone: '09-7945-11220',
-    transaction_id: 'WAVE-20261215-55019',
-    receipt_image: createMockReceiptSvg('WavePay', 10000, 'WAVE-20261215-55019', 'Min Thu'),
-    note: 'Pro Pack (150 coins)',
-    status: 'pending',
-    admin_note: null,
-    reviewed_by: null,
-    reviewed_at: null,
-    created_at: new Date(Date.now() - 52 * 60 * 1000).toISOString()
-  },
-  {
-    id: 1003,
-    user_id: 5,
-    user_display_name: 'Ei Ei',
-    user_email: 'ei.ei@example.com',
-    provider: 'ayapay',
-    coins: 350,
-    amount_mmk: 20000,
-    sender_name: 'Ei Ei Mon',
-    sender_phone: '09-4488-90123',
-    transaction_id: 'AYA-20261214-31904',
-    receipt_image: createMockReceiptSvg('AYA Pay', 20000, 'AYA-20261214-31904', 'Ei Ei Mon'),
-    note: 'Mega Pack (350 coins)',
-    status: 'approved',
-    admin_note: 'Verified in AYA Pay statement',
-    reviewed_by: 1,
-    reviewed_at: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
-    created_at: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString()
-  }
-];
-
-function loadFromStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
 
 function formatMmkPerCoin(priceMmk: number, coins: number): string {
   if (coins <= 0) return '0';
@@ -350,11 +120,11 @@ function emptyPackageForm(): PackageFormState {
   };
 }
 
-/** Crisp golden "Q" coin badge matching the reference package card icon */
 const GoldCoinEmblem: React.FC<{ isDark: boolean }> = ({ isDark }) => (
   <div
-    className={`flex h-11 w-11 items-center justify-center rounded-2xl ${isDark ? 'bg-[#212438]' : 'bg-[#F4F6FA]'
-      }`}
+    className={`flex h-11 w-11 items-center justify-center rounded-2xl ${
+      isDark ? 'bg-[#212438]' : 'bg-[#F4F6FA]'
+    }`}
   >
     <svg viewBox="0 0 36 36" className="h-7 w-7" aria-hidden="true">
       <defs>
@@ -407,91 +177,72 @@ export const AdminCoinSystem: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<CoinTabId>('packages');
 
-  // Coin Packages CRUD State
-  const [packages, setPackages] = useState<CoinPackage[]>(() =>
-    loadFromStorage(PACKAGES_STORAGE_KEY, DEFAULT_COIN_PACKAGES)
-  );
+  // 100% Real DB State
+  const [packages, setPackages] = useState<ApiAdminCoinPackage[]>([]);
+  const [qrAccounts, setQrAccounts] = useState<ApiAdminPaymentMethod[]>([]);
+  const [slips, setSlips] = useState<ApiAdminPaymentRequest[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Add/Edit Package Modal
   const [packageModalOpen, setPackageModalOpen] = useState<boolean>(false);
-  const [editingPackageId, setEditingPackageId] = useState<string | null>(null);
+  const [editingPackageId, setEditingPackageId] = useState<number | null>(null);
   const [packageForm, setPackageForm] = useState<PackageFormState>(() => emptyPackageForm());
   const [packageFormError, setPackageFormError] = useState<string>('');
+  const [savingPackage, setSavingPackage] = useState<boolean>(false);
 
-  // Receiving QR Payment Accounts
-  const [qrAccounts, setQrAccounts] = useState<QrPaymentAccount[]>(() =>
-    loadFromStorage(QR_ACCOUNTS_STORAGE_KEY, DEFAULT_QR_ACCOUNTS)
-  );
-  const [editingQrId, setEditingQrId] = useState<string | null>(null);
+  // Inline QR Account Editing
+  const [editingQrId, setEditingQrId] = useState<number | null>(null);
+  const [qrDraft, setQrDraft] = useState<QrMethodDraft>({
+    accountName: '',
+    accountNumber: '',
+    note: ''
+  });
+  const [savingQrId, setSavingQrId] = useState<number | null>(null);
 
-  // Payment Slip Verification Queue
-  const [slips, setSlips] = useState<ApiAdminPaymentRequest[]>(() =>
-    loadFromStorage(DEMO_SLIPS_STORAGE_KEY, DEFAULT_DEMO_SLIPS)
-  );
-  const [useLiveSlips, setUseLiveSlips] = useState<boolean>(false);
-  const [slipsLoading, setSlipsLoading] = useState<boolean>(true);
+  // Payment Slips Filter / Inspection
   const [slipFilter, setSlipFilter] = useState<'all' | PaymentRequestStatus>('all');
   const [slipSearch, setSlipSearch] = useState<string>('');
   const [inspectSlip, setInspectSlip] = useState<ApiAdminPaymentRequest | null>(null);
   const [reviewNote, setReviewNote] = useState<string>('');
   const [reviewingId, setReviewingId] = useState<number | null>(null);
 
-  const persistPackages = useCallback((next: CoinPackage[]) => {
-    setPackages(next);
+  const loadAllData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      window.localStorage.setItem(PACKAGES_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore quota */
-    }
-  }, []);
-
-  const persistQrAccounts = useCallback((next: QrPaymentAccount[]) => {
-    setQrAccounts(next);
-    try {
-      window.localStorage.setItem(QR_ACCOUNTS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore quota */
-    }
-  }, []);
-
-  const persistDemoSlips = useCallback((next: ApiAdminPaymentRequest[]) => {
-    setSlips(next);
-    try {
-      window.localStorage.setItem(DEMO_SLIPS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore quota */
-    }
-  }, []);
-
-  const loadPaymentRequests = useCallback(async () => {
-    setSlipsLoading(true);
-    try {
-      const remote = await api.listAdminPaymentRequests(undefined, uiLanguage);
-      setSlips(remote);
-      setUseLiveSlips(true);
-    } catch {
-      setSlips(loadFromStorage(DEMO_SLIPS_STORAGE_KEY, DEFAULT_DEMO_SLIPS));
-      setUseLiveSlips(false);
+      const [pkgRes, methodRes, slipRes] = await Promise.all([
+        api.listAdminCoinPackages(uiLanguage),
+        api.listAdminPaymentMethods(uiLanguage),
+        api.listAdminPaymentRequests(undefined, uiLanguage)
+      ]);
+      setPackages(pkgRes);
+      setQrAccounts(methodRes);
+      setSlips(slipRes);
+    } catch (err) {
+      setLoadError(getErrorMessage(err));
     } finally {
-      setSlipsLoading(false);
+      setLoading(false);
     }
-  }, [uiLanguage]);
+  }, [getErrorMessage, uiLanguage]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadPaymentRequests();
+      void loadAllData();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadPaymentRequests]);
+  }, [loadAllData]);
 
-  // Derived KPI metrics
+  // Derived Real Analytics KPIs
   const activePackagesCount = useMemo(
-    () => packages.filter((p) => p.isActive).length,
+    () => packages.filter((p) => p.is_active).length,
     [packages]
   );
 
   const avgMmkPerCoin = useMemo(() => {
-    const valid = packages.filter((p) => p.isActive && p.coins > 0);
+    const valid = packages.filter((p) => p.is_active && p.coins > 0);
     if (valid.length === 0) return 0;
-    const sum = valid.reduce((acc, p) => acc + p.priceMmk / p.coins, 0);
+    const sum = valid.reduce((acc, p) => acc + p.price_mmk / p.coins, 0);
     return Math.round(sum / valid.length);
   }, [packages]);
 
@@ -523,7 +274,7 @@ export const AdminCoinSystem: React.FC = () => {
     });
   }, [slips, slipFilter, slipSearch]);
 
-  // Package CRUD Handlers
+  // Real DB Package CRUD
   const openAddPackageModal = () => {
     setEditingPackageId(null);
     setPackageForm(emptyPackageForm());
@@ -531,24 +282,24 @@ export const AdminCoinSystem: React.FC = () => {
     setPackageModalOpen(true);
   };
 
-  const openEditPackageModal = (pkg: CoinPackage) => {
+  const openEditPackageModal = (pkg: ApiAdminCoinPackage) => {
     setEditingPackageId(pkg.id);
     setPackageForm({
       name: pkg.name,
       subtitle: pkg.subtitle,
       coins: String(pkg.coins),
-      priceMmk: String(pkg.priceMmk),
+      priceMmk: String(pkg.price_mmk),
       badge: pkg.badge,
-      badgeTone: pkg.badgeTone,
+      badgeTone: pkg.badge_tone,
       featured: pkg.featured,
       perksText: pkg.perks.join('\n'),
-      isActive: pkg.isActive
+      isActive: pkg.is_active
     });
     setPackageFormError('');
     setPackageModalOpen(true);
   };
 
-  const handleSavePackage = (e: React.FormEvent) => {
+  const handleSavePackage = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = packageForm.name.trim();
     const coins = Math.round(Number(packageForm.coins));
@@ -562,8 +313,8 @@ export const AdminCoinSystem: React.FC = () => {
       setPackageFormError('Coin amount must be greater than 0.');
       return;
     }
-    if (!Number.isFinite(priceMmk) || priceMmk < 500) {
-      setPackageFormError('Price must be at least 500 MMK.');
+    if (!Number.isFinite(priceMmk) || priceMmk < 100) {
+      setPackageFormError('Price must be at least 100 MMK.');
       return;
     }
 
@@ -571,96 +322,141 @@ export const AdminCoinSystem: React.FC = () => {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
-    const finalPerks =
-      perks.length > 0
-        ? perks
-        : [
-          `About ${Math.max(1, Math.round(coins / 15))} mixed quizzes`,
-          'Instant balance update after approval',
-          'Payment slip supported'
-        ];
 
     const badge = packageForm.badge.trim();
-    const badgeTone: BadgeTone = badge
+    const badgeTone: CoinBadgeTone = badge
       ? packageForm.badgeTone === 'none'
         ? 'primary'
         : packageForm.badgeTone
       : 'none';
 
-    if (editingPackageId) {
-      const next = packages.map((p) =>
-        p.id === editingPackageId
-          ? {
-            ...p,
+    setSavingPackage(true);
+    setPackageFormError('');
+    try {
+      if (editingPackageId !== null) {
+        const updated = await api.updateAdminCoinPackage(
+          editingPackageId,
+          {
             name: trimmedName,
-            subtitle: packageForm.subtitle.trim() || 'Coin bundle for quiz generation.',
+            subtitle: packageForm.subtitle.trim(),
             coins,
-            priceMmk,
+            price_mmk: priceMmk,
             badge,
-            badgeTone,
+            badge_tone: badgeTone,
             featured: packageForm.featured,
-            perks: finalPerks,
-            isActive: packageForm.isActive
-          }
-          : p
-      );
-      persistPackages(next);
-      showToast(`Updated "${trimmedName}".`, 'success');
-    } else {
-      const slug = trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-      const created: CoinPackage = {
-        id: `${slug || 'pack'}_${Date.now()}`,
-        name: trimmedName,
-        subtitle: packageForm.subtitle.trim() || 'Coin bundle for quiz generation.',
-        coins,
-        priceMmk,
-        badge,
-        badgeTone,
-        featured: packageForm.featured,
-        perks: finalPerks,
-        isActive: packageForm.isActive
-      };
-      persistPackages([...packages, created]);
-      showToast(`Added "${trimmedName}".`, 'success');
+            perks,
+            is_active: packageForm.isActive
+          },
+          uiLanguage
+        );
+        setPackages((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        showToast(`Updated "${updated.name}" in database.`, 'success');
+      } else {
+        const created = await api.createAdminCoinPackage(
+          {
+            name: trimmedName,
+            subtitle: packageForm.subtitle.trim(),
+            coins,
+            price_mmk: priceMmk,
+            badge,
+            badge_tone: badgeTone,
+            featured: packageForm.featured,
+            perks,
+            is_active: packageForm.isActive
+          },
+          uiLanguage
+        );
+        setPackages((prev) => [...prev, created]);
+        showToast(`Created "${created.name}" in database.`, 'success');
+      }
+      setPackageModalOpen(false);
+    } catch (err) {
+      setPackageFormError(getErrorMessage(err));
+    } finally {
+      setSavingPackage(false);
     }
-
-    setPackageModalOpen(false);
   };
 
-  const handleTogglePackageActive = (pkg: CoinPackage) => {
-    persistPackages(
-      packages.map((p) => (p.id === pkg.id ? { ...p, isActive: !p.isActive } : p))
-    );
-    showToast(`${pkg.name} ${!pkg.isActive ? 'activated' : 'paused'}.`, 'info');
+  const handleTogglePackageActive = async (pkg: ApiAdminCoinPackage) => {
+    try {
+      const updated = await api.updateAdminCoinPackage(
+        pkg.id,
+        { is_active: !pkg.is_active },
+        uiLanguage
+      );
+      setPackages((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      showToast(`${updated.name} ${updated.is_active ? 'activated' : 'hidden'}.`, 'info');
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    }
   };
 
-  const handleDeletePackage = (pkg: CoinPackage) => {
+  const handleDeletePackage = (pkg: ApiAdminCoinPackage) => {
     openModal({
       title: `Delete ${pkg.name}?`,
-      message: `Remove "${pkg.name}" (${pkg.coins} coins · ${pkg.priceMmk.toLocaleString()} MMK) from coin packages?`,
+      message: `Permanently delete "${pkg.name}" (${pkg.coins} coins · ${pkg.price_mmk.toLocaleString()} MMK) from the database?`,
       confirmLabel: 'Delete package',
       onConfirm: () => {
-        persistPackages(packages.filter((p) => p.id !== pkg.id));
-        showToast(`Deleted "${pkg.name}".`, 'success');
+        void (async () => {
+          try {
+            await api.deleteAdminCoinPackage(pkg.id, uiLanguage);
+            setPackages((prev) => prev.filter((p) => p.id !== pkg.id));
+            showToast(`Deleted "${pkg.name}".`, 'success');
+          } catch (err) {
+            showToast(getErrorMessage(err), 'error');
+          }
+        })();
       }
     });
   };
 
-  const handleResetDefaultPackages = () => {
-    openModal({
-      title: 'Reset default coin packages?',
-      message:
-        'Restore Starter Pack, Standard Pack, Pro Pack, and Mega Pack back to their default values.',
-      confirmLabel: 'Reset packs',
-      onConfirm: () => {
-        persistPackages(DEFAULT_COIN_PACKAGES);
-        showToast('Default coin packages restored.', 'success');
-      }
+  // Real DB QR Account Handlers
+  const startEditingQr = (acc: ApiAdminPaymentMethod) => {
+    setEditingQrId(acc.id);
+    setQrDraft({
+      accountName: acc.account_name,
+      accountNumber: acc.account_number,
+      note: acc.note
     });
   };
 
-  // QR Account Handlers
-  const handleQrImageUpload = (accountId: string, file: File | undefined) => {
+  const saveEditingQr = async (acc: ApiAdminPaymentMethod) => {
+    setSavingQrId(acc.id);
+    try {
+      const updated = await api.updateAdminPaymentMethod(
+        acc.id,
+        {
+          account_name: qrDraft.accountName.trim() || acc.account_name,
+          account_number: qrDraft.accountNumber.trim() || acc.account_number,
+          note: qrDraft.note.trim()
+        },
+        uiLanguage
+      );
+      setQrAccounts((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setEditingQrId(null);
+      showToast(`Saved ${updated.name} details to database.`, 'success');
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setSavingQrId(null);
+    }
+  };
+
+  const handleToggleQrActive = async (acc: ApiAdminPaymentMethod) => {
+    try {
+      const updated = await api.updateAdminPaymentMethod(
+        acc.id,
+        { is_active: !acc.is_active },
+        uiLanguage
+      );
+      setQrAccounts((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      showToast(`${updated.name} ${updated.is_active ? 'enabled' : 'disabled'}.`, 'info');
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    }
+  };
+
+  const handleQrImageUpload = (accountId: number, file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       showToast('Please select a PNG, JPG, or WebP QR code image.', 'warning');
@@ -674,62 +470,43 @@ export const AdminCoinSystem: React.FC = () => {
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : null;
       if (!dataUrl) return;
-      persistQrAccounts(
-        qrAccounts.map((acc) => (acc.id === accountId ? { ...acc, qrImageUrl: dataUrl } : acc))
-      );
-      showToast('Receiving QR code updated.', 'success');
+      void (async () => {
+        try {
+          const updated = await api.updateAdminPaymentMethod(
+            accountId,
+            { qr_image: dataUrl },
+            uiLanguage
+          );
+          setQrAccounts((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+          showToast('Receiving QR code saved to database.', 'success');
+        } catch (err) {
+          showToast(getErrorMessage(err), 'error');
+        }
+      })();
     };
     reader.readAsDataURL(file);
   };
 
-  const updateQrAccountField = <K extends keyof QrPaymentAccount>(
-    accountId: string,
-    key: K,
-    value: QrPaymentAccount[K]
-  ) => {
-    persistQrAccounts(
-      qrAccounts.map((acc) => (acc.id === accountId ? { ...acc, [key]: value } : acc))
-    );
-  };
-
-  // Slip Review Handlers
+  // Real DB Slip Review Handlers
   const handleReviewSlip = async (
     slip: ApiAdminPaymentRequest,
     decision: 'approved' | 'rejected'
   ) => {
     setReviewingId(slip.id);
     try {
-      if (useLiveSlips) {
-        const updated =
-          decision === 'approved'
-            ? await api.approveAdminPaymentRequest(
+      const updated =
+        decision === 'approved'
+          ? await api.approveAdminPaymentRequest(
               slip.id,
               reviewNote.trim() || undefined,
               uiLanguage
             )
-            : await api.rejectAdminPaymentRequest(
+          : await api.rejectAdminPaymentRequest(
               slip.id,
               reviewNote.trim() || undefined,
               uiLanguage
             );
-        setSlips((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-      } else {
-        const next = slips.map((s) =>
-          s.id === slip.id
-            ? {
-              ...s,
-              status: decision,
-              admin_note:
-                reviewNote.trim() ||
-                (decision === 'approved' ? 'Verified QR slip' : 'Slip mismatch'),
-              reviewed_by: user?.id ?? 1,
-              reviewed_at: new Date().toISOString()
-            }
-            : s
-        );
-        persistDemoSlips(next);
-      }
-
+      setSlips((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
       showToast(
         decision === 'approved'
           ? `Approved +${slip.coins} coins for ${slip.user_display_name || slip.sender_name}.`
@@ -750,7 +527,6 @@ export const AdminCoinSystem: React.FC = () => {
     navigate('/login', { replace: true });
   };
 
-  // Theme tokens
   const sidebarBg = isDark
     ? 'border-[#242636] bg-[#12131D] text-[#E6E8F4]'
     : 'border-[#EAEAF5] bg-[#F6F5FD] text-[#1C1E2E]';
@@ -761,17 +537,19 @@ export const AdminCoinSystem: React.FC = () => {
     ? 'border-[#2A2D42] bg-[#131520]'
     : 'border-[#EAEFF7] bg-[#F8FAFD]';
   const mutedText = isDark ? 'text-[#969AB3]' : 'text-[#6B7280]';
-  const inputClass = `w-full rounded-2xl border px-3.5 py-2.5 text-[13.5px] outline-none transition-all ${isDark
+  const inputClass = `w-full rounded-2xl border px-3.5 py-2.5 text-[13.5px] outline-none transition-all ${
+    isDark
       ? 'border-[#2B2E44] bg-[#131520] text-[#F2F3FA] placeholder:text-[#6E728D] focus:border-[#3B62D6] focus:ring-2 focus:ring-[#3B62D6]/20'
       : 'border-[#E2E8F0] bg-[#FAFBFD] text-[#141824] placeholder:text-[#94A3B8] focus:border-[#3B62D6] focus:bg-white focus:ring-2 focus:ring-[#3B62D6]/15'
-    }`;
+  }`;
 
   const renderSidebarContent = (isMobile: boolean) => (
     <div className="flex h-full flex-col justify-between px-3.5 py-5">
       <div>
         <div
-          className={`mb-7 flex items-center ${!isMobile && sidebarCollapsed ? 'justify-center' : 'justify-between px-1.5'
-            }`}
+          className={`mb-7 flex items-center ${
+            !isMobile && sidebarCollapsed ? 'justify-center' : 'justify-between px-1.5'
+          }`}
         >
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#171825] text-white shadow-sm">
@@ -791,8 +569,9 @@ export const AdminCoinSystem: React.FC = () => {
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
-              className={`rounded-full p-1.5 transition-colors ${isDark ? 'hover:bg-[#232538]' : 'hover:bg-[#EAE8FA]'
-                }`}
+              className={`rounded-full p-1.5 transition-colors ${
+                isDark ? 'hover:bg-[#232538]' : 'hover:bg-[#EAE8FA]'
+              }`}
             >
               <X size={18} />
             </button>
@@ -828,13 +607,15 @@ export const AdminCoinSystem: React.FC = () => {
                   }
                   if (isMobile) setMobileMenuOpen(false);
                 }}
-                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-all ${!isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
-                  } ${isActive
+                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-all ${
+                  !isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
+                } ${
+                  isActive
                     ? 'bg-[#8370F7] text-white shadow-[0_6px_18px_rgba(131,112,247,0.34)]'
                     : isDark
-                      ? 'text-[#B4B7CE] hover:bg-[#1F2132] hover:text-white'
-                      : 'text-[#474B63] hover:bg-[#ECEAFD] hover:text-[#1C1E2E]'
-                  }`}
+                    ? 'text-[#B4B7CE] hover:bg-[#1F2132] hover:text-white'
+                    : 'text-[#474B63] hover:bg-[#ECEAFD] hover:text-[#1C1E2E]'
+                }`}
               >
                 <Icon size={18} className="shrink-0" />
                 {(isMobile || !sidebarCollapsed) && <span>{item.label}</span>}
@@ -850,11 +631,13 @@ export const AdminCoinSystem: React.FC = () => {
             type="button"
             title={!isMobile && sidebarCollapsed ? 'Help' : undefined}
             onClick={() => showToast('QuizClash Admin Credits & Payments', 'info')}
-            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${!isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
-              } ${isDark
+            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+              !isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
+            } ${
+              isDark
                 ? 'text-[#B4B7CE] hover:bg-[#1F2132] hover:text-white'
                 : 'text-[#474B63] hover:bg-[#ECEAFD] hover:text-[#1C1E2E]'
-              }`}
+            }`}
           >
             <HelpCircle size={18} className="shrink-0" />
             {(isMobile || !sidebarCollapsed) && <span>Help</span>}
@@ -864,11 +647,13 @@ export const AdminCoinSystem: React.FC = () => {
             type="button"
             title={!isMobile && sidebarCollapsed ? 'Log out' : undefined}
             onClick={() => void handleSignOut()}
-            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${!isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
-              } ${isDark
+            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+              !isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
+            } ${
+              isDark
                 ? 'text-[#B4B7CE] hover:bg-[#2C1B24] hover:text-[#FF8C94]'
                 : 'text-[#474B63] hover:bg-[#FDECEF] hover:text-[#C8324B]'
-              }`}
+            }`}
           >
             <LogOut size={18} className="shrink-0" />
             {(isMobile || !sidebarCollapsed) && <span>Log out</span>}
@@ -876,24 +661,27 @@ export const AdminCoinSystem: React.FC = () => {
         </div>
 
         <div
-          className={`flex items-center ${!isMobile && sidebarCollapsed ? 'justify-center' : 'px-1.5'
-            }`}
+          className={`flex items-center ${
+            !isMobile && sidebarCollapsed ? 'justify-center' : 'px-1.5'
+          }`}
         >
           <div
             role="group"
             aria-label="Theme switcher"
-            className={`inline-flex items-center gap-1 rounded-full border p-1 ${isDark ? 'border-[#2B2D40] bg-[#1B1D2B]' : 'border-[#E6E6F2] bg-white'
-              }`}
+            className={`inline-flex items-center gap-1 rounded-full border p-1 ${
+              isDark ? 'border-[#2B2D40] bg-[#1B1D2B]' : 'border-[#E6E6F2] bg-white'
+            }`}
           >
             <button
               type="button"
               aria-label="Switch to light mode"
               aria-pressed={!isDark}
               onClick={() => setTheme('light')}
-              className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${!isDark
+              className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                !isDark
                   ? 'bg-[#8370F7] text-white shadow-sm'
                   : 'text-[#8D91AA] hover:text-white'
-                }`}
+              }`}
             >
               <Sun size={14} />
             </button>
@@ -902,10 +690,11 @@ export const AdminCoinSystem: React.FC = () => {
               aria-label="Switch to dark mode"
               aria-pressed={isDark}
               onClick={() => setTheme('dark')}
-              className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${isDark
+              className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                isDark
                   ? 'bg-[#8370F7] text-white shadow-sm'
                   : 'text-[#6E728A] hover:text-[#1C1E2E]'
-                }`}
+              }`}
             >
               <Moon size={14} />
             </button>
@@ -915,30 +704,32 @@ export const AdminCoinSystem: React.FC = () => {
     </div>
   );
 
-  // Modal live calculation preview
   const modalCoins = Math.max(0, Math.round(Number(packageForm.coins) || 0));
   const modalPrice = Math.max(0, Math.round(Number(packageForm.priceMmk) || 0));
   const modalRate = formatMmkPerCoin(modalPrice, modalCoins);
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex overflow-hidden transition-colors ${isDark ? 'bg-[#10111A] text-[#F2F3FA]' : 'bg-[#F8FAFD] text-[#141824]'
-        }`}
+      className={`fixed inset-0 z-[100] flex overflow-hidden transition-colors ${
+        isDark ? 'bg-[#10111A] text-[#F2F3FA]' : 'bg-[#F8FAFD] text-[#141824]'
+      }`}
     >
       {/* Desktop Sidebar */}
       <aside
-        className={`relative hidden shrink-0 border-r transition-all duration-200 lg:block ${sidebarBg} ${sidebarCollapsed ? 'w-[78px]' : 'w-[224px]'
-          }`}
+        className={`relative hidden shrink-0 border-r transition-all duration-200 lg:block ${sidebarBg} ${
+          sidebarCollapsed ? 'w-[78px]' : 'w-[224px]'
+        }`}
       >
         {renderSidebarContent(false)}
         <button
           type="button"
           onClick={() => setSidebarCollapsed((c) => !c)}
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={`absolute -right-3.5 top-14 z-20 flex h-7 w-7 items-center justify-center rounded-full border shadow-sm transition-colors ${isDark
+          className={`absolute -right-3.5 top-14 z-20 flex h-7 w-7 items-center justify-center rounded-full border shadow-sm transition-colors ${
+            isDark
               ? 'border-[#2D3045] bg-[#1A1C2B] text-[#C6C9DE] hover:text-white'
               : 'border-[#E6E5F4] bg-white text-[#6C7088] hover:text-[#1C1E2E]'
-            }`}
+          }`}
         >
           {sidebarCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
@@ -960,7 +751,7 @@ export const AdminCoinSystem: React.FC = () => {
       {/* Main Content */}
       <div className="admin-page-enter flex min-w-0 flex-1 flex-col overflow-y-auto">
         <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 px-4 py-6 sm:px-8 lg:px-10">
-          {/* Header Row (echoing Image 1's clean "QUIZCLASH CREDITS" + dark status pill aesthetic) */}
+          {/* Header Row */}
           <header
             style={adminPopStyle(0)}
             className="admin-pop-card flex flex-wrap items-start justify-between gap-4"
@@ -970,10 +761,11 @@ export const AdminCoinSystem: React.FC = () => {
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
-                className={`mt-1 flex h-10 w-10 items-center justify-center rounded-full border lg:hidden ${isDark
+                className={`mt-1 flex h-10 w-10 items-center justify-center rounded-full border lg:hidden ${
+                  isDark
                     ? 'border-[#2A2C40] bg-[#171926] text-[#E6E8F4]'
                     : 'border-[#E2E8F0] bg-white text-[#141824]'
-                  }`}
+                }`}
               >
                 <Menu size={18} />
               </button>
@@ -990,8 +782,21 @@ export const AdminCoinSystem: React.FC = () => {
               </div>
             </div>
 
-            {/* Quick Actions + Admin Pill */}
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void loadAllData()}
+                disabled={loading}
+                className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-4 text-[13px] font-medium transition-colors ${
+                  isDark
+                    ? 'border-[#2A2D42] bg-[#181A26] text-[#B8BCD4] hover:border-[#3B62D6]'
+                    : 'border-[#E2E8F0] bg-white text-[#525B70] hover:border-[#3B62D6] hover:text-[#3B62D6]'
+                }`}
+              >
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                <span className="hidden sm:inline">Refresh</span>
+              </button>
+
               <button
                 type="button"
                 onClick={openAddPackageModal}
@@ -1002,8 +807,9 @@ export const AdminCoinSystem: React.FC = () => {
               </button>
 
               <div
-                className={`hidden items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 xl:flex ${isDark ? 'border-[#2A2C40] bg-[#181A26]' : 'border-[#E2E8F0] bg-white'
-                  }`}
+                className={`hidden items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 xl:flex ${
+                  isDark ? 'border-[#2A2C40] bg-[#181A26]' : 'border-[#E2E8F0] bg-white'
+                }`}
               >
                 <UserAvatar
                   avatarUrl={user?.avatar_url}
@@ -1015,7 +821,23 @@ export const AdminCoinSystem: React.FC = () => {
             </div>
           </header>
 
-          {/* Top 4 Analytics Summary Cards (Total Plans, Avg. Coin Rate, Pending Slips, Approved Revenue) */}
+          {loadError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FCA5A5]/60 bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B91C1C]"
+            >
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => void loadAllData()}
+                className="rounded-full bg-white px-3 py-1 font-semibold text-[#B91C1C]"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* Top 4 Real Analytics Summary Cards */}
           <section
             aria-label="Coin package analytics"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
@@ -1027,16 +849,17 @@ export const AdminCoinSystem: React.FC = () => {
               <div>
                 <p className={`text-[12.5px] font-medium ${mutedText}`}>Total Plans</p>
                 <div className="mt-1.5 flex items-baseline gap-1.5 text-[28px] font-extrabold leading-none tracking-tight">
-                  <RollingNumber value={packages.length} delayMs={160} />
+                  {loading ? '…' : <RollingNumber value={packages.length} delayMs={160} />}
                   <span className={`text-[13px] font-semibold ${mutedText}`}>
                     ({activePackagesCount} active)
                   </span>
                 </div>
-                <p className={`mt-2 text-[11.5px] ${mutedText}`}>Available coin packages</p>
+                <p className={`mt-2 text-[11.5px] ${mutedText}`}>Saved in database</p>
               </div>
               <div
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${isDark ? 'bg-[#22325F] text-[#7DA4FF]' : 'bg-[#E8F0FE] text-[#3B62D6]'
-                  }`}
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                  isDark ? 'bg-[#22325F] text-[#7DA4FF]' : 'bg-[#E8F0FE] text-[#3B62D6]'
+                }`}
               >
                 <Coins size={22} />
               </div>
@@ -1049,14 +872,15 @@ export const AdminCoinSystem: React.FC = () => {
               <div>
                 <p className={`text-[12.5px] font-medium ${mutedText}`}>Avg. Coin Rate</p>
                 <div className="mt-1.5 flex items-baseline gap-1 text-[28px] font-extrabold leading-none tracking-tight">
-                  <RollingNumber value={avgMmkPerCoin} delayMs={230} />
+                  {loading ? '…' : <RollingNumber value={avgMmkPerCoin} delayMs={230} />}
                   <span className={`text-[13.5px] font-semibold ${mutedText}`}>MMK</span>
                 </div>
                 <p className={`mt-2 text-[11.5px] ${mutedText}`}>Per coin across active plans</p>
               </div>
               <div
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${isDark ? 'bg-[#252144] text-[#BCB2FF]' : 'bg-[#F1EEFF] text-[#6B58E8]'
-                  }`}
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                  isDark ? 'bg-[#252144] text-[#BCB2FF]' : 'bg-[#F1EEFF] text-[#6B58E8]'
+                }`}
               >
                 <QrCode size={22} />
               </div>
@@ -1069,18 +893,20 @@ export const AdminCoinSystem: React.FC = () => {
               <div>
                 <p className={`text-[12.5px] font-medium ${mutedText}`}>Pending QR Slips</p>
                 <div className="mt-1.5 text-[28px] font-extrabold leading-none tracking-tight">
-                  <RollingNumber value={pendingSlipsCount} delayMs={300} />
+                  {loading ? '…' : <RollingNumber value={pendingSlipsCount} delayMs={300} />}
                 </div>
                 <p
-                  className={`mt-2 text-[11.5px] ${pendingSlipsCount > 0 ? 'font-semibold text-[#3B62D6]' : mutedText
-                    }`}
+                  className={`mt-2 text-[11.5px] ${
+                    pendingSlipsCount > 0 ? 'font-semibold text-[#3B62D6]' : mutedText
+                  }`}
                 >
-                  {pendingSlipsCount > 0 ? 'Waiting for review' : 'All slips reviewed'}
+                  {pendingSlipsCount > 0 ? 'Waiting for review' : 'No pending slips'}
                 </p>
               </div>
               <div
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${isDark ? 'bg-[#2E2419] text-[#FBBF24]' : 'bg-[#FFF7E6] text-[#D97706]'
-                  }`}
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                  isDark ? 'bg-[#2E2419] text-[#FBBF24]' : 'bg-[#FFF7E6] text-[#D97706]'
+                }`}
               >
                 <Clock size={22} />
               </div>
@@ -1093,14 +919,19 @@ export const AdminCoinSystem: React.FC = () => {
               <div>
                 <p className={`text-[12.5px] font-medium ${mutedText}`}>Approved Revenue</p>
                 <div className="mt-1.5 flex items-baseline gap-1 text-[26px] font-extrabold leading-none tracking-tight">
-                  <RollingNumber value={approvedRevenueMmk.toLocaleString()} delayMs={370} />
+                  {loading ? (
+                    '…'
+                  ) : (
+                    <RollingNumber value={approvedRevenueMmk.toLocaleString()} delayMs={370} />
+                  )}
                   <span className={`text-[13px] font-semibold ${mutedText}`}>MMK</span>
                 </div>
                 <p className={`mt-2 text-[11.5px] ${mutedText}`}>From verified QR transfers</p>
               </div>
               <div
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${isDark ? 'bg-[#173028] text-[#4ADE80]' : 'bg-[#E7F9EE] text-[#15803D]'
-                  }`}
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                  isDark ? 'bg-[#173028] text-[#4ADE80]' : 'bg-[#E7F9EE] text-[#15803D]'
+                }`}
               >
                 <CheckCircle2 size={22} />
               </div>
@@ -1115,8 +946,9 @@ export const AdminCoinSystem: React.FC = () => {
             <div
               role="tablist"
               aria-label="Coin system sections"
-              className={`inline-flex flex-wrap items-center gap-1.5 rounded-2xl border p-1.5 ${isDark ? 'border-[#27293B] bg-[#161824]' : 'border-[#E5EAF2] bg-white'
-                }`}
+              className={`inline-flex flex-wrap items-center gap-1.5 rounded-2xl border p-1.5 ${
+                isDark ? 'border-[#27293B] bg-[#161824]' : 'border-[#E5EAF2] bg-white'
+              }`}
             >
               {(
                 [
@@ -1124,7 +956,7 @@ export const AdminCoinSystem: React.FC = () => {
                   {
                     id: 'qr_accounts',
                     label: 'QR Payment Accounts',
-                    count: qrAccounts.filter((q) => q.isActive).length
+                    count: qrAccounts.filter((q) => q.is_active).length
                   },
                   { id: 'slips', label: 'Slip Verification', count: pendingSlipsCount }
                 ] as { id: CoinTabId; label: string; count: number }[]
@@ -1137,21 +969,23 @@ export const AdminCoinSystem: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all ${active
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all ${
+                      active
                         ? 'bg-[#3B62D6] text-white shadow-[0_4px_14px_rgba(59,98,214,0.28)]'
                         : isDark
-                          ? 'text-[#B2B6CE] hover:text-white'
-                          : 'text-[#545D73] hover:text-[#141824]'
-                      }`}
+                        ? 'text-[#B2B6CE] hover:text-white'
+                        : 'text-[#545D73] hover:text-[#141824]'
+                    }`}
                   >
                     <span>{tab.label}</span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${active
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        active
                           ? 'bg-white/20 text-white'
                           : isDark
-                            ? 'bg-[#232638] text-[#C8CBE0]'
-                            : 'bg-[#F1F5F9] text-[#3B62D6]'
-                        }`}
+                          ? 'bg-[#232638] text-[#C8CBE0]'
+                          : 'bg-[#F1F5F9] text-[#3B62D6]'
+                      }`}
                     >
                       {tab.count}
                     </span>
@@ -1159,69 +993,31 @@ export const AdminCoinSystem: React.FC = () => {
                 );
               })}
             </div>
-
-            <div className="flex items-center gap-2">
-              {activeTab === 'packages' && (
-                <button
-                  type="button"
-                  onClick={handleResetDefaultPackages}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[12.5px] font-medium transition-colors ${isDark
-                      ? 'border-[#2A2D42] bg-[#181A26] text-[#B8BCD4] hover:border-[#3B62D6]'
-                      : 'border-[#E2E8F0] bg-white text-[#525B70] hover:border-[#3B62D6] hover:text-[#3B62D6]'
-                    }`}
-                >
-                  <RotateCcw size={13} />
-                  <span>Reset Defaults</span>
-                </button>
-              )}
-              {activeTab === 'slips' && (
-                <button
-                  type="button"
-                  onClick={() => void loadPaymentRequests()}
-                  disabled={slipsLoading}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[12.5px] font-medium transition-colors ${isDark
-                      ? 'border-[#2A2D42] bg-[#181A26] text-[#B8BCD4] hover:border-[#3B62D6]'
-                      : 'border-[#E2E8F0] bg-white text-[#525B70] hover:border-[#3B62D6] hover:text-[#3B62D6]'
-                    }`}
-                >
-                  <RefreshCw size={13} className={slipsLoading ? 'animate-spin' : ''} />
-                  <span>Refresh Slips</span>
-                </button>
-              )}
-            </div>
           </div>
 
-          {/* ================================================================= */}
-          {/* TAB 1: COIN PACKAGES (IMAGE 1 CLEAN CARD DESIGN + ADMIN CRUD)     */}
-          {/* ================================================================= */}
+          {/* TAB 1: REAL DB COIN PACKAGES */}
           {activeTab === 'packages' && (
             <div key="tab-packages" className="space-y-6 pt-2">
-              {packages.length === 0 ? (
+              {loading ? (
+                <div className={`rounded-3xl border py-16 text-center text-sm ${surfaceCard} ${mutedText}`}>
+                  Loading coin packages from database…
+                </div>
+              ) : packages.length === 0 ? (
                 <div
                   className={`flex flex-col items-center justify-center rounded-3xl border py-16 text-center ${surfaceCard}`}
                 >
                   <Coins size={34} className="mb-3 text-[#3B62D6]" />
-                  <h2 className="text-[16px] font-bold">No coin packages configured</h2>
+                  <h2 className="text-[16px] font-bold">No coin packages in database</h2>
                   <p className={`mt-1 text-[13px] ${mutedText}`}>
-                    Add a new package or restore the default 4 packages.
+                    Click Add Package to create your first coin package.
                   </p>
-                  <div className="mt-4 flex gap-2.5">
-                    <button
-                      type="button"
-                      onClick={openAddPackageModal}
-                      className="rounded-xl bg-[#3B62D6] px-5 py-2.5 text-[13px] font-semibold text-white"
-                    >
-                      + Add Package
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetDefaultPackages}
-                      className={`rounded-xl border px-4 py-2.5 text-[13px] font-semibold ${isDark ? 'border-[#2E3148] text-[#C6C9DE]' : 'border-[#E2E8F0] text-[#4B5563]'
-                        }`}
-                    >
-                      Restore Defaults
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={openAddPackageModal}
+                    className="mt-4 rounded-xl bg-[#3B62D6] px-5 py-2.5 text-[13px] font-semibold text-white"
+                  >
+                    + Add Package
+                  </button>
                 </div>
               ) : (
                 <section
@@ -1229,46 +1025,47 @@ export const AdminCoinSystem: React.FC = () => {
                   className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
                 >
                   {packages.map((pkg, idx) => {
-                    const rateStr = formatMmkPerCoin(pkg.priceMmk, pkg.coins);
+                    const rateStr = formatMmkPerCoin(pkg.price_mmk, pkg.coins);
                     const isFeatured = pkg.featured;
 
                     return (
                       <article
                         key={pkg.id}
                         style={adminPopStyle(idx, { baseMs: 60, stepMs: 75 })}
-                        className={`admin-pop-card relative flex flex-col justify-between rounded-[24px] p-6 transition-all ${isFeatured
+                        className={`admin-pop-card relative flex flex-col justify-between rounded-[24px] p-6 transition-all ${
+                          isFeatured
                             ? isDark
                               ? 'border-2 border-[#4B74EE] bg-[#181B29] shadow-[0_14px_34px_rgba(59,98,214,0.22)]'
                               : 'border-2 border-[#3B62D6] bg-white shadow-[0_14px_34px_rgba(59,98,214,0.12)]'
                             : isDark
-                              ? 'border border-[#272A3D] bg-[#181A26]'
-                              : 'border border-[#E9EDF5] bg-white shadow-[0_8px_28px_rgba(15,23,42,0.045)]'
-                          } ${!pkg.isActive ? 'opacity-65' : ''}`}
+                            ? 'border border-[#272A3D] bg-[#181A26]'
+                            : 'border border-[#E9EDF5] bg-white shadow-[0_8px_28px_rgba(15,23,42,0.045)]'
+                        } ${!pkg.is_active ? 'opacity-65' : ''}`}
                       >
-                        {/* Floating Top-Right Pill Badge (exact Image 1 placement) */}
                         {pkg.badge && (
                           <span
-                            className={`absolute -top-3.5 right-4 rounded-full px-3.5 py-1 text-[10.5px] font-bold uppercase tracking-wider shadow-sm ${pkg.badgeTone === 'dark'
+                            className={`absolute -top-3.5 right-4 rounded-full px-3.5 py-1 text-[10.5px] font-bold uppercase tracking-wider shadow-sm ${
+                              pkg.badge_tone === 'dark'
                                 ? 'bg-[#161923] text-white'
                                 : 'bg-[#3B62D6] text-white'
-                              }`}
+                            }`}
                           >
                             {pkg.badge}
                           </span>
                         )}
 
                         <div>
-                          {/* Top Row: Gold Q Coin Emblem + Active Toggle */}
                           <div className="flex items-center justify-between gap-2">
                             <GoldCoinEmblem isDark={isDark} />
 
                             <div className="flex items-center gap-2">
-                              {!pkg.isActive && (
+                              {!pkg.is_active && (
                                 <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${isDark
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                                    isDark
                                       ? 'bg-[#2A2C3E] text-[#9CA3AF]'
                                       : 'bg-[#F1F5F9] text-[#64748B]'
-                                    }`}
+                                  }`}
                                 >
                                   Hidden
                                 </span>
@@ -1276,31 +1073,31 @@ export const AdminCoinSystem: React.FC = () => {
                               <button
                                 type="button"
                                 role="switch"
-                                aria-checked={pkg.isActive}
+                                aria-checked={pkg.is_active}
                                 aria-label={`Toggle ${pkg.name} active`}
-                                onClick={() => handleTogglePackageActive(pkg)}
-                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${pkg.isActive
+                                onClick={() => void handleTogglePackageActive(pkg)}
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                                  pkg.is_active
                                     ? 'bg-[#3B62D6]'
                                     : isDark
-                                      ? 'bg-[#2C2F45]'
-                                      : 'bg-[#DCE2EC]'
-                                  }`}
+                                    ? 'bg-[#2C2F45]'
+                                    : 'bg-[#DCE2EC]'
+                                }`}
                               >
                                 <span
-                                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${pkg.isActive ? 'translate-x-4' : 'translate-x-0'
-                                    }`}
+                                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                    pkg.is_active ? 'translate-x-4' : 'translate-x-0'
+                                  }`}
                                 />
                               </button>
                             </div>
                           </div>
 
-                          {/* Title & Description */}
                           <h2 className="mt-5 text-[19px] font-bold tracking-tight">{pkg.name}</h2>
                           <p className={`mt-1.5 min-h-[38px] text-[13px] leading-relaxed ${mutedText}`}>
                             {pkg.subtitle}
                           </p>
 
-                          {/* Coins + Price + Rate (clean Image 1 typography) */}
                           <div className="mt-5">
                             <div className="flex items-baseline gap-1.5">
                               <span className="text-[32px] font-extrabold leading-none tracking-tight">
@@ -1310,7 +1107,7 @@ export const AdminCoinSystem: React.FC = () => {
                             </div>
 
                             <div className="mt-2.5 text-[17px] font-bold tracking-tight">
-                              {pkg.priceMmk.toLocaleString()} MMK
+                              {pkg.price_mmk.toLocaleString()} MMK
                             </div>
 
                             <p className={`mt-0.5 text-[12px] ${mutedText}`}>
@@ -1318,27 +1115,29 @@ export const AdminCoinSystem: React.FC = () => {
                             </p>
                           </div>
 
-                          {/* Clean Divider + Checkmark Perks */}
                           <div
-                            className={`mt-5 border-t pt-4 ${isDark ? 'border-[#25283B]' : 'border-[#F1F5F9]'
-                              }`}
+                            className={`mt-5 border-t pt-4 ${
+                              isDark ? 'border-[#25283B]' : 'border-[#F1F5F9]'
+                            }`}
                           >
                             <ul className="space-y-2.5">
                               {pkg.perks.map((perk, pIdx) => (
                                 <li
                                   key={pIdx}
-                                  className={`flex items-start gap-2 text-[12.5px] leading-snug ${isDark ? 'text-[#C8CCE0]' : 'text-[#4B5563]'
-                                    }`}
+                                  className={`flex items-start gap-2 text-[12.5px] leading-snug ${
+                                    isDark ? 'text-[#C8CCE0]' : 'text-[#4B5563]'
+                                  }`}
                                 >
                                   <span
-                                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${isFeatured
+                                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                                      isFeatured
                                         ? isDark
                                           ? 'bg-[#22325F] text-[#7DA4FF]'
                                           : 'bg-[#E8F0FE] text-[#3B62D6]'
                                         : isDark
-                                          ? 'bg-[#232638] text-[#9EA4BE]'
-                                          : 'bg-[#F1F5F9] text-[#64748B]'
-                                      }`}
+                                        ? 'bg-[#232638] text-[#9EA4BE]'
+                                        : 'bg-[#F1F5F9] text-[#64748B]'
+                                    }`}
                                   >
                                     <Check size={10} strokeWidth={3} />
                                   </span>
@@ -1349,17 +1148,17 @@ export const AdminCoinSystem: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Admin Card Footer Buttons (Image 1 pill button aesthetic + Delete) */}
                         <div className="mt-6 flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => openEditPackageModal(pkg)}
-                            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] font-semibold transition-all ${isFeatured
+                            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] font-semibold transition-all ${
+                              isFeatured
                                 ? 'bg-[#3B62D6] text-white shadow-[0_6px_16px_rgba(59,98,214,0.28)] hover:bg-[#2F52BD]'
                                 : isDark
-                                  ? 'bg-[#222538] text-[#E6E8F4] hover:bg-[#2B2F47]'
-                                  : 'bg-[#EEF2F6] text-[#1E293B] hover:bg-[#E2E8F0]'
-                              }`}
+                                ? 'bg-[#222538] text-[#E6E8F4] hover:bg-[#2B2F47]'
+                                : 'bg-[#EEF2F6] text-[#1E293B] hover:bg-[#E2E8F0]'
+                            }`}
                           >
                             <Edit3 size={14} />
                             <span>Edit {pkg.name.replace(/\s+Pack$/i, '')}</span>
@@ -1370,10 +1169,11 @@ export const AdminCoinSystem: React.FC = () => {
                             onClick={() => handleDeletePackage(pkg)}
                             aria-label={`Delete ${pkg.name}`}
                             title={`Delete ${pkg.name}`}
-                            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${isDark
+                            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                              isDark
                                 ? 'border-[#3E242E] bg-[#24161D] text-[#FF8D96] hover:bg-[#351D28]'
                                 : 'border-[#F5D0D6] bg-[#FFF6F7] text-[#D13948] hover:bg-[#FDECEF]'
-                              }`}
+                            }`}
                           >
                             <Trash2 size={15} />
                           </button>
@@ -1384,7 +1184,6 @@ export const AdminCoinSystem: React.FC = () => {
                 </section>
               )}
 
-              {/* Single Clean Bottom Notice Bar (matching Image 1's footer bar exactly) */}
               <div
                 style={adminPopStyle(4, { baseMs: 120, stepMs: 75 })}
                 className={`admin-pop-card rounded-2xl border px-5 py-3.5 text-center text-[12.5px] ${surfaceCard}`}
@@ -1397,9 +1196,7 @@ export const AdminCoinSystem: React.FC = () => {
             </div>
           )}
 
-          {/* ================================================================= */}
-          {/* TAB 2: RECEIVING QR ACCOUNTS & BUY FLOW                           */}
-          {/* ================================================================= */}
+          {/* TAB 2: REAL DB QR PAYMENT ACCOUNTS */}
           {activeTab === 'qr_accounts' && (
             <div key="tab-qr" className="space-y-5">
               <section
@@ -1412,55 +1209,68 @@ export const AdminCoinSystem: React.FC = () => {
                     <article
                       key={acc.id}
                       style={adminPopStyle(idx, { baseMs: 50, stepMs: 75 })}
-                      className={`admin-pop-card rounded-[24px] border p-5 ${surfaceCard} ${!acc.isActive ? 'opacity-65' : ''
-                        }`}
+                      className={`admin-pop-card rounded-[24px] border p-5 ${surfaceCard} ${
+                        !acc.is_active ? 'opacity-65' : ''
+                      }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
                           <span
                             className="flex h-10 w-10 items-center justify-center rounded-2xl text-white shadow-xs"
-                            style={{ backgroundColor: acc.accentColor }}
+                            style={{ backgroundColor: acc.accent_color }}
                           >
                             <QrCode size={18} />
                           </span>
                           <div>
                             <h3 className="text-[16px] font-bold">{acc.name}</h3>
                             <p className={`text-[12px] ${mutedText}`}>
-                              {acc.accountName} · {acc.accountNumber}
+                              {acc.account_name} · {acc.account_number}
                             </p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setEditingQrId(isEditing ? null : acc.id)}
-                            className={`rounded-xl border px-3 py-1 text-[12px] font-semibold transition-colors ${isEditing
-                                ? 'border-[#3B62D6] bg-[#3B62D6] text-white'
-                                : isDark
+                          {isEditing ? (
+                            <button
+                              type="button"
+                              disabled={savingQrId === acc.id}
+                              onClick={() => void saveEditingQr(acc)}
+                              className="rounded-xl bg-[#3B62D6] px-3.5 py-1 text-[12px] font-semibold text-white hover:bg-[#2F52BD] disabled:opacity-50"
+                            >
+                              {savingQrId === acc.id ? 'Saving...' : 'Save'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => startEditingQr(acc)}
+                              className={`rounded-xl border px-3 py-1 text-[12px] font-semibold transition-colors ${
+                                isDark
                                   ? 'border-[#2E3148] bg-[#1E2032] text-[#C8CBE0] hover:border-[#3B62D6]'
                                   : 'border-[#E2E8F0] bg-[#F8FAFD] text-[#475569] hover:border-[#3B62D6]'
                               }`}
-                          >
-                            {isEditing ? 'Done' : 'Edit'}
-                          </button>
+                            >
+                              Edit
+                            </button>
+                          )}
 
                           <button
                             type="button"
                             role="switch"
-                            aria-checked={acc.isActive}
+                            aria-checked={acc.is_active}
                             aria-label={`Toggle ${acc.name}`}
-                            onClick={() => updateQrAccountField(acc.id, 'isActive', !acc.isActive)}
-                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${acc.isActive
+                            onClick={() => void handleToggleQrActive(acc)}
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                              acc.is_active
                                 ? 'bg-[#3B62D6]'
                                 : isDark
-                                  ? 'bg-[#2C2F45]'
-                                  : 'bg-[#DCE2EC]'
-                              }`}
+                                ? 'bg-[#2C2F45]'
+                                : 'bg-[#DCE2EC]'
+                            }`}
                           >
                             <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${acc.isActive ? 'translate-x-4' : 'translate-x-0'
-                                }`}
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                                acc.is_active ? 'translate-x-4' : 'translate-x-0'
+                              }`}
                             />
                           </button>
                         </div>
@@ -1470,18 +1280,19 @@ export const AdminCoinSystem: React.FC = () => {
                         <div
                           className={`flex w-full shrink-0 flex-col items-center justify-center rounded-2xl border p-3 sm:w-[152px] ${softInnerBox}`}
                         >
-                          {acc.qrImageUrl ? (
+                          {acc.qr_image ? (
                             <img
-                              src={acc.qrImageUrl}
+                              src={acc.qr_image}
                               alt={`${acc.name} receiving QR`}
                               className="h-28 w-28 rounded-xl bg-white object-contain p-1"
                             />
                           ) : (
                             <div
-                              className={`flex h-28 w-28 flex-col items-center justify-center rounded-xl border border-dashed text-center ${isDark
+                              className={`flex h-28 w-28 flex-col items-center justify-center rounded-xl border border-dashed text-center ${
+                                isDark
                                   ? 'border-[#333752] bg-[#191B2A] text-[#8E93AE]'
                                   : 'border-[#CBD5E1] bg-white text-[#64748B]'
-                                }`}
+                              }`}
                             >
                               <QrCode size={30} className="mb-1 opacity-75" />
                               <span className="text-[10.5px] font-medium">No QR uploaded</span>
@@ -1490,7 +1301,7 @@ export const AdminCoinSystem: React.FC = () => {
 
                           <label className="mt-2.5 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#3B62D6]/12 px-3 py-1 text-[11.5px] font-semibold text-[#3B62D6] transition-colors hover:bg-[#3B62D6]/20">
                             <Upload size={12} />
-                            <span>{acc.qrImageUrl ? 'Replace QR' : 'Upload QR'}</span>
+                            <span>{acc.qr_image ? 'Replace QR' : 'Upload QR'}</span>
                             <input
                               type="file"
                               accept="image/png,image/jpeg,image/webp"
@@ -1512,9 +1323,9 @@ export const AdminCoinSystem: React.FC = () => {
                                 </label>
                                 <input
                                   type="text"
-                                  value={acc.accountName}
+                                  value={qrDraft.accountName}
                                   onChange={(e) =>
-                                    updateQrAccountField(acc.id, 'accountName', e.target.value)
+                                    setQrDraft((d) => ({ ...d, accountName: e.target.value }))
                                   }
                                   className={inputClass}
                                 />
@@ -1525,9 +1336,9 @@ export const AdminCoinSystem: React.FC = () => {
                                 </label>
                                 <input
                                   type="text"
-                                  value={acc.accountNumber}
+                                  value={qrDraft.accountNumber}
                                   onChange={(e) =>
-                                    updateQrAccountField(acc.id, 'accountNumber', e.target.value)
+                                    setQrDraft((d) => ({ ...d, accountNumber: e.target.value }))
                                   }
                                   className={inputClass}
                                 />
@@ -1538,9 +1349,9 @@ export const AdminCoinSystem: React.FC = () => {
                                 </label>
                                 <input
                                   type="text"
-                                  value={acc.note}
+                                  value={qrDraft.note}
                                   onChange={(e) =>
-                                    updateQrAccountField(acc.id, 'note', e.target.value)
+                                    setQrDraft((d) => ({ ...d, note: e.target.value }))
                                   }
                                   className={inputClass}
                                 />
@@ -1552,13 +1363,13 @@ export const AdminCoinSystem: React.FC = () => {
                                 <p className={`text-[11px] font-medium uppercase ${mutedText}`}>
                                   Account Name
                                 </p>
-                                <p className="font-semibold">{acc.accountName}</p>
+                                <p className="font-semibold">{acc.account_name}</p>
                               </div>
                               <div className={`rounded-2xl border px-3.5 py-2.5 ${softInnerBox}`}>
                                 <p className={`text-[11px] font-medium uppercase ${mutedText}`}>
                                   Phone / Account Number
                                 </p>
-                                <p className="font-mono font-semibold">{acc.accountNumber}</p>
+                                <p className="font-mono font-semibold">{acc.account_number}</p>
                               </div>
                               <p className={`text-[12px] leading-relaxed ${mutedText}`}>{acc.note}</p>
                             </div>
@@ -1572,9 +1383,7 @@ export const AdminCoinSystem: React.FC = () => {
             </div>
           )}
 
-          {/* ================================================================= */}
-          {/* TAB 3: CUSTOMER QR SCREENSHOT SLIP VERIFICATION                   */}
-          {/* ================================================================= */}
+          {/* TAB 3: REAL DB CUSTOMER PAYMENT SLIPS */}
           {activeTab === 'slips' && (
             <div key="tab-slips" className="space-y-4">
               <section
@@ -1582,8 +1391,9 @@ export const AdminCoinSystem: React.FC = () => {
                 className={`admin-pop-card overflow-hidden rounded-[24px] border ${surfaceCard}`}
               >
                 <div
-                  className={`flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4 ${isDark ? 'border-[#25283B]' : 'border-[#EEF2F6]'
-                    }`}
+                  className={`flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4 ${
+                    isDark ? 'border-[#25283B]' : 'border-[#EEF2F6]'
+                  }`}
                 >
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
@@ -1598,12 +1408,13 @@ export const AdminCoinSystem: React.FC = () => {
                           key={st}
                           type="button"
                           onClick={() => setSlipFilter(st)}
-                          className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold capitalize transition-colors ${active
+                          className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold capitalize transition-colors ${
+                            active
                               ? 'bg-[#3B62D6] text-white'
                               : isDark
-                                ? 'bg-[#202234] text-[#B4B7CE] hover:text-white'
-                                : 'bg-[#F1F5F9] text-[#525B70] hover:text-[#141824]'
-                            }`}
+                              ? 'bg-[#202234] text-[#B4B7CE] hover:text-white'
+                              : 'bg-[#F1F5F9] text-[#525B70] hover:text-[#141824]'
+                          }`}
                         >
                           {st}
                         </button>
@@ -1612,8 +1423,9 @@ export const AdminCoinSystem: React.FC = () => {
                   </div>
 
                   <div
-                    className={`flex h-9 items-center gap-2 rounded-full border px-3.5 ${isDark ? 'border-[#2B2E44] bg-[#131520]' : 'border-[#E2E8F0] bg-[#F8FAFD]'
-                      }`}
+                    className={`flex h-9 items-center gap-2 rounded-full border px-3.5 ${
+                      isDark ? 'border-[#2B2E44] bg-[#131520]' : 'border-[#E2E8F0] bg-[#F8FAFD]'
+                    }`}
                   >
                     <Search size={14} className={mutedText} />
                     <input
@@ -1630,10 +1442,11 @@ export const AdminCoinSystem: React.FC = () => {
                   <table className="w-full min-w-[780px] border-collapse text-left">
                     <thead>
                       <tr
-                        className={`border-b text-[11px] font-semibold uppercase tracking-wider ${isDark
+                        className={`border-b text-[11px] font-semibold uppercase tracking-wider ${
+                          isDark
                             ? 'border-[#25283B] bg-[#141622] text-[#8E93AE]'
                             : 'border-[#EEF2F6] bg-[#F8FAFD] text-[#64748B]'
-                          }`}
+                        }`}
                       >
                         <th className="py-3 pl-5 pr-3">Customer</th>
                         <th className="px-3 py-3">Provider &amp; Tx ID</th>
@@ -1646,10 +1459,16 @@ export const AdminCoinSystem: React.FC = () => {
                     <tbody
                       className={`divide-y ${isDark ? 'divide-[#232638]' : 'divide-[#F1F5F9]'}`}
                     >
-                      {filteredSlips.length === 0 ? (
+                      {loading ? (
                         <tr>
                           <td colSpan={6} className={`py-10 text-center text-[13px] ${mutedText}`}>
-                            No payment slips match your filter.
+                            Loading payment slips from database…
+                          </td>
+                        </tr>
+                      ) : filteredSlips.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className={`py-12 text-center text-[13px] ${mutedText}`}>
+                            No payment slips submitted yet.
                           </td>
                         </tr>
                       ) : (
@@ -1657,8 +1476,9 @@ export const AdminCoinSystem: React.FC = () => {
                           <tr
                             key={slip.id}
                             style={adminPopStyle(rowIdx, { baseMs: 90, stepMs: 45 })}
-                            className={`admin-row-pop transition-colors ${isDark ? 'hover:bg-[#1E2030]/60' : 'hover:bg-[#F8FAFD]'
-                              }`}
+                            className={`admin-row-pop transition-colors ${
+                              isDark ? 'hover:bg-[#1E2030]/60' : 'hover:bg-[#F8FAFD]'
+                            }`}
                           >
                             <td className="py-3.5 pl-5 pr-3">
                               <p className="text-[13.5px] font-semibold">
@@ -1674,10 +1494,11 @@ export const AdminCoinSystem: React.FC = () => {
 
                             <td className="px-3 py-3.5">
                               <span
-                                className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${isDark
+                                className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                  isDark
                                     ? 'bg-[#22325F] text-[#7DA4FF]'
                                     : 'bg-[#E8F0FE] text-[#3B62D6]'
-                                  }`}
+                                }`}
                               >
                                 {formatProviderName(slip.provider)}
                               </span>
@@ -1704,10 +1525,11 @@ export const AdminCoinSystem: React.FC = () => {
                                   setInspectSlip(slip);
                                   setReviewNote(slip.admin_note || '');
                                 }}
-                                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition-colors ${isDark
+                                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                                  isDark
                                     ? 'border-[#2E3148] bg-[#1E2032] text-[#D8DBF2] hover:border-[#3B62D6]'
                                     : 'border-[#E2E8F0] bg-[#F8FAFD] text-[#334155] hover:border-[#3B62D6]'
-                                  }`}
+                                }`}
                               >
                                 <ImageIcon size={14} className="text-[#3B62D6]" />
                                 <span>View Slip</span>
@@ -1718,10 +1540,11 @@ export const AdminCoinSystem: React.FC = () => {
                             <td className="px-3 py-3.5">
                               {slip.status === 'approved' && (
                                 <span
-                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold ${isDark
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold ${
+                                    isDark
                                       ? 'bg-[#173028] text-[#4ADE80]'
                                       : 'bg-[#E7F9EE] text-[#15803D]'
-                                    }`}
+                                  }`}
                                 >
                                   <CheckCircle2 size={12} />
                                   Approved
@@ -1729,10 +1552,11 @@ export const AdminCoinSystem: React.FC = () => {
                               )}
                               {slip.status === 'pending' && (
                                 <span
-                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold ${isDark
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold ${
+                                    isDark
                                       ? 'bg-[#2E2419] text-[#FBBF24]'
                                       : 'bg-[#FFF7E6] text-[#D97706]'
-                                    }`}
+                                  }`}
                                 >
                                   <Clock size={12} />
                                   Pending
@@ -1740,10 +1564,11 @@ export const AdminCoinSystem: React.FC = () => {
                               )}
                               {slip.status === 'rejected' && (
                                 <span
-                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold ${isDark
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold ${
+                                    isDark
                                       ? 'bg-[#3A1E25] text-[#FF8D96]'
                                       : 'bg-[#FDECEC] text-[#D13948]'
-                                    }`}
+                                  }`}
                                 >
                                   <XCircle size={12} />
                                   Rejected
@@ -1767,10 +1592,11 @@ export const AdminCoinSystem: React.FC = () => {
                                     type="button"
                                     disabled={reviewingId === slip.id}
                                     onClick={() => void handleReviewSlip(slip, 'rejected')}
-                                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors disabled:opacity-50 ${isDark
+                                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors disabled:opacity-50 ${
+                                      isDark
                                         ? 'border-[#572A36] bg-[#2D1720] text-[#FF8D96] hover:bg-[#3A1E29]'
                                         : 'border-[#F3B9C2] bg-[#FFF6F7] text-[#C8324B] hover:bg-[#FDECEF]'
-                                      }`}
+                                    }`}
                                   >
                                     <X size={13} />
                                     <span>Reject</span>
@@ -1794,9 +1620,7 @@ export const AdminCoinSystem: React.FC = () => {
         </main>
       </div>
 
-      {/* ================================================================= */}
-      {/* ADD / EDIT COIN PACKAGE MODAL                                     */}
-      {/* ================================================================= */}
+      {/* ADD / EDIT COIN PACKAGE MODAL */}
       {packageModalOpen && (
         <div className="fixed inset-0 z-[140] flex items-center justify-center p-4">
           <div
@@ -1807,32 +1631,34 @@ export const AdminCoinSystem: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="pkg-modal-title"
-            className={`admin-pop-card relative z-10 max-h-[92vh] w-full max-w-[540px] overflow-y-auto rounded-3xl border p-6 shadow-2xl ${isDark
+            className={`admin-pop-card relative z-10 max-h-[92vh] w-full max-w-[540px] overflow-y-auto rounded-3xl border p-6 shadow-2xl ${
+              isDark
                 ? 'border-[#2B2E44] bg-[#181A26] text-[#F2F3FA]'
                 : 'border-[#E2E8F0] bg-white text-[#141824]'
-              }`}
+            }`}
           >
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h2 id="pkg-modal-title" className="text-[19px] font-bold">
-                  {editingPackageId ? 'Edit Coin Package' : 'Add New Coin Package'}
+                  {editingPackageId !== null ? 'Edit Coin Package' : 'Add New Coin Package'}
                 </h2>
                 <p className={`mt-0.5 text-[12.5px] ${mutedText}`}>
-                  Configure coin amount, price in MMK, badge, and highlight perks
+                  Changes are saved directly to the database
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPackageModalOpen(false)}
                 aria-label="Close modal"
-                className={`rounded-full p-2 transition-colors ${isDark ? 'hover:bg-[#25283B]' : 'hover:bg-[#F1F5F9]'
-                  }`}
+                className={`rounded-full p-2 transition-colors ${
+                  isDark ? 'hover:bg-[#25283B]' : 'hover:bg-[#F1F5F9]'
+                }`}
               >
                 <X size={17} />
               </button>
             </div>
 
-            <form onSubmit={handleSavePackage} className="space-y-4">
+            <form onSubmit={(e) => void handleSavePackage(e)} className="space-y-4">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-[12.5px] font-semibold">Package Name</label>
@@ -1884,7 +1710,7 @@ export const AdminCoinSystem: React.FC = () => {
                   <label className="mb-1.5 block text-[12.5px] font-semibold">Price (MMK)</label>
                   <input
                     type="number"
-                    min={500}
+                    min={100}
                     step={500}
                     value={packageForm.priceMmk}
                     onChange={(e) => setPackageForm((p) => ({ ...p, priceMmk: e.target.value }))}
@@ -1919,20 +1745,21 @@ export const AdminCoinSystem: React.FC = () => {
                     [
                       { id: 'primary', label: 'Blue' },
                       { id: 'dark', label: 'Dark' }
-                    ] as { id: BadgeTone; label: string }[]
+                    ] as { id: CoinBadgeTone; label: string }[]
                   ).map((tone) => (
                     <button
                       key={tone.id}
                       type="button"
                       onClick={() => setPackageForm((p) => ({ ...p, badgeTone: tone.id }))}
-                      className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-all ${packageForm.badgeTone === tone.id
+                      className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-all ${
+                        packageForm.badgeTone === tone.id
                           ? tone.id === 'dark'
                             ? 'bg-[#161923] text-white'
                             : 'bg-[#3B62D6] text-white'
                           : isDark
-                            ? 'bg-[#232638] text-[#B4B7CE]'
-                            : 'bg-[#F1F5F9] text-[#525B70]'
-                        }`}
+                          ? 'bg-[#232638] text-[#B4B7CE]'
+                          : 'bg-[#F1F5F9] text-[#525B70]'
+                      }`}
                     >
                       {tone.label}
                     </button>
@@ -1973,18 +1800,24 @@ export const AdminCoinSystem: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPackageModalOpen(false)}
-                  className={`rounded-xl border px-4 py-2 text-[13px] font-semibold ${isDark
+                  className={`rounded-xl border px-4 py-2 text-[13px] font-semibold ${
+                    isDark
                       ? 'border-[#2E3148] text-[#C2C5DC] hover:bg-[#222436]'
                       : 'border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFD]'
-                    }`}
+                  }`}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#3B62D6] px-5 py-2 text-[13px] font-semibold text-white shadow-[0_6px_16px_rgba(59,98,214,0.28)] transition-colors hover:bg-[#2F52BD]"
+                  disabled={savingPackage}
+                  className="rounded-xl bg-[#3B62D6] px-5 py-2 text-[13px] font-semibold text-white shadow-[0_6px_16px_rgba(59,98,214,0.28)] transition-colors hover:bg-[#2F52BD] disabled:opacity-50"
                 >
-                  {editingPackageId ? 'Save Package' : 'Create Package'}
+                  {savingPackage
+                    ? 'Saving...'
+                    : editingPackageId !== null
+                    ? 'Save Package'
+                    : 'Create Package'}
                 </button>
               </div>
             </form>
@@ -1992,9 +1825,7 @@ export const AdminCoinSystem: React.FC = () => {
         </div>
       )}
 
-      {/* ================================================================= */}
-      {/* QR SLIP INSPECTION LIGHTBOX MODAL                                 */}
-      {/* ================================================================= */}
+      {/* SLIP INSPECTION LIGHTBOX MODAL */}
       {inspectSlip && (
         <div className="fixed inset-0 z-[140] flex items-center justify-center p-4">
           <div
@@ -2004,10 +1835,11 @@ export const AdminCoinSystem: React.FC = () => {
           <div
             role="dialog"
             aria-modal="true"
-            className={`admin-pop-card relative z-10 grid max-h-[90vh] w-full max-w-[780px] grid-cols-1 gap-5 overflow-y-auto rounded-3xl border p-6 shadow-2xl md:grid-cols-2 ${isDark
+            className={`admin-pop-card relative z-10 grid max-h-[90vh] w-full max-w-[780px] grid-cols-1 gap-5 overflow-y-auto rounded-3xl border p-6 shadow-2xl md:grid-cols-2 ${
+              isDark
                 ? 'border-[#2B2E44] bg-[#181A26] text-[#F2F3FA]'
                 : 'border-[#E2E8F0] bg-white text-[#141824]'
-              }`}
+            }`}
           >
             <div className={`flex flex-col items-center justify-center rounded-2xl border p-3 ${softInnerBox}`}>
               {inspectSlip.receipt_image ? (
@@ -2037,8 +1869,9 @@ export const AdminCoinSystem: React.FC = () => {
                     type="button"
                     onClick={() => setInspectSlip(null)}
                     aria-label="Close slip preview"
-                    className={`rounded-full p-1.5 ${isDark ? 'hover:bg-[#25283B]' : 'hover:bg-[#F1F5F9]'
-                      }`}
+                    className={`rounded-full p-1.5 ${
+                      isDark ? 'hover:bg-[#25283B]' : 'hover:bg-[#F1F5F9]'
+                    }`}
                   >
                     <X size={17} />
                   </button>
@@ -2099,10 +1932,11 @@ export const AdminCoinSystem: React.FC = () => {
                     type="button"
                     disabled={reviewingId === inspectSlip.id}
                     onClick={() => void handleReviewSlip(inspectSlip, 'rejected')}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-[13px] font-semibold transition-colors disabled:opacity-50 ${isDark
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-[13px] font-semibold transition-colors disabled:opacity-50 ${
+                      isDark
                         ? 'border-[#572A36] bg-[#2D1720] text-[#FF8D96] hover:bg-[#3A1E29]'
                         : 'border-[#F3B9C2] bg-[#FFF6F7] text-[#C8324B] hover:bg-[#FDECEF]'
-                      }`}
+                    }`}
                   >
                     <X size={15} />
                     <span>Reject</span>

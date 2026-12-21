@@ -74,18 +74,29 @@ const RequireAuth: React.FC = () => {
 
 const GuestOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, authLoading } = useApp();
+  const location = useLocation();
 
   if (authLoading) return <PageLoader variant="fullscreen" />;
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) {
+    const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+    if (user.role === 'admin') {
+      const target = fromPath && fromPath.startsWith('/admin') ? fromPath : '/admin';
+      return <Navigate to={target} replace />;
+    }
+    const target = fromPath && !fromPath.startsWith('/admin') ? fromPath : '/dashboard';
+    return <Navigate to={target} replace />;
+  }
 
   return <>{children}</>;
 };
 
 const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, authLoading } = useApp();
+  const location = useLocation();
 
   if (authLoading) return <PageLoader variant="fullscreen" />;
-  if (!user || user.role !== 'admin') return <Navigate to="/dashboard" replace />;
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (user.role !== 'admin') return <Navigate to="/dashboard" replace />;
 
   return <>{children}</>;
 };

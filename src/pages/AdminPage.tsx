@@ -21,7 +21,6 @@ import {
   Sparkles,
   Sun,
   Target,
-  TrendingDown,
   TrendingUp,
   Users,
   X
@@ -32,7 +31,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -43,149 +41,28 @@ import { UserAvatar } from '../components/common';
 import { RollingNumber } from '../components/admin/AdminMotion';
 import { adminPopStyle } from '../components/admin/adminMotionStyles';
 import * as api from '../services/api';
-import type { ApiAdminStats } from '../types/quiz';
+import type { ApiAdminAnalytics, ApiAdminStats } from '../types/quiz';
 
 type NavSection = 'dashboard' | 'users' | 'payments' | 'quizzes' | 'analytics' | 'settings';
-type PeriodFilter = 'this_month' | 'last_month' | 'last_90_days' | 'this_year';
-type CurrencyCode = 'USD' | 'MMK' | 'THB';
+type CurrencyCode = 'MMK' | 'USD' | 'THB';
 type UserCardFilter = 'all' | 'active' | 'verified';
-type QuizCardFilter = 'all' | 'this_month';
-type OverviewMetric = 'total_balance' | 'coin_revenue' | 'quiz_volume';
-type BudgetRange = 'this_year' | 'last_year' | 'last_6_months';
-type PlanPeriod = 'this_month' | 'last_month' | 'this_year';
-type PlanKey = 'pro' | 'plus' | 'ultra';
+type OverviewMetric = 'revenue_mmk' | 'quizzes_created' | 'users_joined';
+type MonthlyMetricMode = 'coins' | 'activity';
 
-interface BalancePoint {
-  date: string;
-  current: number;
-  previous: number;
-}
-
-interface BudgetPoint {
-  month: string;
-  budget: number;
-  expense: number;
-  exceeded?: boolean;
-  exceededPct?: number;
-  exceededDiff?: number;
-}
-
-interface CoinPlanItem {
-  key: PlanKey;
-  name: string;
-  percent: number;
-  amountUsd: number;
-  subscribers: number;
-  color: string;
-}
-
-const CURRENCY_CONFIG: Record<CurrencyCode, { symbol: string; rate: number; decimals: boolean }> = {
-  USD: { symbol: '$', rate: 1, decimals: true },
-  MMK: { symbol: 'Ks ', rate: 2100, decimals: false },
-  THB: { symbol: '฿', rate: 35, decimals: false }
+// Approximate display conversion from real MMK revenue in the database
+const CURRENCY_CONFIG: Record<CurrencyCode, { symbol: string; mmkPerUnit: number; suffix?: string }> = {
+  MMK: { symbol: '', mmkPerUnit: 1, suffix: ' MMK' },
+  USD: { symbol: '$', mmkPerUnit: 3500 },
+  THB: { symbol: '฿', mmkPerUnit: 100 }
 };
 
-const PERIOD_LABELS: Record<PeriodFilter, string> = {
-  this_month: 'This month',
-  last_month: 'Last month',
-  last_90_days: 'Last 90 days',
-  this_year: 'This year'
-};
+const PACKAGE_COLORS = ['#7D6DF5', '#A99CF9', '#4A4D5E', '#3B82F6', '#10B981', '#F59E0B'];
 
-const PERIOD_MULTIPLIER: Record<PeriodFilter, number> = {
-  this_month: 1,
-  last_month: 0.88,
-  last_90_days: 2.75,
-  this_year: 9.4
-};
-
-const BALANCE_SERIES: Record<OverviewMetric, BalancePoint[]> = {
-  total_balance: [
-    { date: '1 Jul', current: 16200, previous: 15100 },
-    { date: '3 Jul', current: 15200, previous: 17400 },
-    { date: '5 Jul', current: 15000, previous: 13800 },
-    { date: '7 Jul', current: 9600, previous: 13200 },
-    { date: '9 Jul', current: 18900, previous: 14900 },
-    { date: '11 Jul', current: 12900, previous: 11800 },
-    { date: '13 Jul', current: 15300, previous: 14600 },
-    { date: '15 Jul', current: 12700, previous: 9400 },
-    { date: '17 Jul', current: 18200, previous: 14100 },
-    { date: '19 Jul', current: 16400, previous: 13200 }
-  ],
-  coin_revenue: [
-    { date: '1 Jul', current: 11200, previous: 9800 },
-    { date: '3 Jul', current: 12400, previous: 10900 },
-    { date: '5 Jul', current: 13600, previous: 11400 },
-    { date: '7 Jul', current: 12100, previous: 10500 },
-    { date: '9 Jul', current: 15800, previous: 12900 },
-    { date: '11 Jul', current: 14300, previous: 12200 },
-    { date: '13 Jul', current: 16900, previous: 13500 },
-    { date: '15 Jul', current: 15100, previous: 12800 },
-    { date: '17 Jul', current: 17900, previous: 14200 },
-    { date: '19 Jul', current: 19200, previous: 15400 }
-  ],
-  quiz_volume: [
-    { date: '1 Jul', current: 8400, previous: 7100 },
-    { date: '3 Jul', current: 9600, previous: 8200 },
-    { date: '5 Jul', current: 11200, previous: 9100 },
-    { date: '7 Jul', current: 10400, previous: 9400 },
-    { date: '9 Jul', current: 13900, previous: 10800 },
-    { date: '11 Jul', current: 12600, previous: 11200 },
-    { date: '13 Jul', current: 14800, previous: 12100 },
-    { date: '15 Jul', current: 13400, previous: 10600 },
-    { date: '17 Jul', current: 16200, previous: 12900 },
-    { date: '19 Jul', current: 17100, previous: 13800 }
-  ]
-};
-
-const BUDGET_SERIES: Record<BudgetRange, BudgetPoint[]> = {
-  this_year: [
-    { month: 'Jan', budget: 5100, expense: 4100 },
-    { month: 'Feb', budget: 2500, expense: 3000, exceeded: true, exceededPct: 20, exceededDiff: 500 },
-    { month: 'Mar', budget: 3900, expense: 3400 },
-    { month: 'Apr', budget: 5700, expense: 4600 },
-    { month: 'May', budget: 4400, expense: 2900 },
-    { month: 'Jun', budget: 7400, expense: 5100 },
-    { month: 'Jul', budget: 5500, expense: 2500 }
-  ],
-  last_year: [
-    { month: 'Jan', budget: 4500, expense: 3700 },
-    { month: 'Feb', budget: 4200, expense: 3500 },
-    { month: 'Mar', budget: 3200, expense: 3800, exceeded: true, exceededPct: 19, exceededDiff: 600 },
-    { month: 'Apr', budget: 5000, expense: 4100 },
-    { month: 'May', budget: 4800, expense: 3900 },
-    { month: 'Jun', budget: 6200, expense: 4800 },
-    { month: 'Jul', budget: 5100, expense: 3600 }
-  ],
-  last_6_months: [
-    { month: 'Feb', budget: 2500, expense: 3000, exceeded: true, exceededPct: 20, exceededDiff: 500 },
-    { month: 'Mar', budget: 3900, expense: 3400 },
-    { month: 'Apr', budget: 5700, expense: 4600 },
-    { month: 'May', budget: 4400, expense: 2900 },
-    { month: 'Jun', budget: 7400, expense: 5100 },
-    { month: 'Jul', budget: 5500, expense: 2500 }
-  ]
-};
-
-const COIN_PLANS_BY_PERIOD: Record<PlanPeriod, CoinPlanItem[]> = {
-  this_month: [
-    { key: 'pro', name: 'Pro', percent: 45, amountUsd: 2800, subscribers: 142, color: '#7D6DF5' },
-    { key: 'plus', name: 'Plus', percent: 33, amountUsd: 2053, subscribers: 98, color: '#BBB3FB' },
-    { key: 'ultra', name: 'Ultra', percent: 22, amountUsd: 1369, subscribers: 44, color: '#3F425E' }
-  ],
-  last_month: [
-    { key: 'pro', name: 'Pro', percent: 42, amountUsd: 2310, subscribers: 121, color: '#7D6DF5' },
-    { key: 'plus', name: 'Plus', percent: 35, amountUsd: 1925, subscribers: 91, color: '#BBB3FB' },
-    { key: 'ultra', name: 'Ultra', percent: 23, amountUsd: 1265, subscribers: 39, color: '#3F425E' }
-  ],
-  this_year: [
-    { key: 'pro', name: 'Pro', percent: 47, amountUsd: 29240, subscribers: 1480, color: '#7D6DF5' },
-    { key: 'plus', name: 'Plus', percent: 31, amountUsd: 19290, subscribers: 920, color: '#BBB3FB' },
-    { key: 'ultra', name: 'Ultra', percent: 22, amountUsd: 13690, subscribers: 410, color: '#3F425E' }
-  ]
-};
-
-const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
+const NAV_ITEMS: {
+  id: NavSection;
+  label: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+}[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'payments', label: 'Payments', icon: CreditCard },
@@ -194,28 +71,24 @@ const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ si
   { id: 'settings', label: 'Settings', icon: Settings }
 ];
 
-function formatMoneyParts(usdAmount: number, currency: CurrencyCode): { whole: string; frac: string } {
+function formatMoneyFromMmk(mmkAmount: number, currency: CurrencyCode): string {
   const cfg = CURRENCY_CONFIG[currency];
-  const converted = Math.round(usdAmount * cfg.rate);
-  return {
-    whole: `${cfg.symbol}${converted.toLocaleString()}`,
-    frac: cfg.decimals ? '.00' : ''
-  };
+  if (currency === 'MMK') {
+    return `${Math.round(mmkAmount).toLocaleString()} MMK`;
+  }
+  const converted = mmkAmount / cfg.mmkPerUnit;
+  return `${cfg.symbol}${converted.toLocaleString('en-US', {
+    minimumFractionDigits: converted > 0 && converted < 100 ? 2 : 0,
+    maximumFractionDigits: 2
+  })}`;
 }
 
-function formatCompactMoney(usdAmount: number, currency: CurrencyCode): string {
-  const cfg = CURRENCY_CONFIG[currency];
-  const converted = Math.round(usdAmount * cfg.rate);
-  if (converted >= 1_000_000) {
-    return `${cfg.symbol}${(converted / 1_000_000).toFixed(1)}M`;
-  }
-  if (converted >= 1_000) {
-    return `${cfg.symbol}${converted.toLocaleString()}`;
-  }
-  return `${cfg.symbol}${converted}`;
-}
-
-function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number): { x: number; y: number } {
+function polarToCartesian(
+  cx: number,
+  cy: number,
+  radius: number,
+  angleDeg: number
+): { x: number; y: number } {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
   return {
     x: cx + radius * Math.cos(rad),
@@ -242,7 +115,6 @@ interface PillSelectProps<T extends string> {
   options: { value: T; label: string }[];
   ariaLabel: string;
   isDark: boolean;
-  className?: string;
 }
 
 function PillSelect<T extends string>({
@@ -250,25 +122,25 @@ function PillSelect<T extends string>({
   onChange,
   options,
   ariaLabel,
-  isDark,
-  className = ''
+  isDark
 }: PillSelectProps<T>) {
   return (
-    <div className={`relative inline-flex items-center ${className}`}>
+    <div className="relative inline-flex items-center">
       <select
         aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
-        className={`h-8 cursor-pointer appearance-none rounded-full border pl-3 pr-7 text-xs font-medium outline-none transition-colors ${isDark
-          ? 'border-[#2E3042] bg-[#1E202E] text-[#E5E7F2] hover:border-[#494D6B]'
-          : 'border-[#E6E7F2] bg-white text-[#2F3247] hover:border-[#CBCDE3]'
-          }`}
+        className={`h-8 cursor-pointer appearance-none rounded-full border pl-3 pr-7 text-xs font-medium outline-none transition-colors ${
+          isDark
+            ? 'border-[#2E3042] bg-[#1E202E] text-[#E5E7F2] hover:border-[#494D6B]'
+            : 'border-[#E6E7F2] bg-white text-[#2F3247] hover:border-[#CBCDE3]'
+        }`}
       >
         {options.map((opt) => (
           <option
             key={opt.value}
             value={opt.value}
-            className={isDark ? 'bg-[#1B1D2A] text-[#E5E7F2]' : 'bg-white text-[#1E2030]'}
+            className={isDark ? 'bg-[#181A26] text-[#F2F3FA]' : 'bg-white text-[#1F2233]'}
           >
             {opt.label}
           </option>
@@ -277,8 +149,9 @@ function PillSelect<T extends string>({
       <ChevronDown
         size={13}
         aria-hidden="true"
-        className={`pointer-events-none absolute right-2.5 ${isDark ? 'text-[#9A9EB8]' : 'text-[#6E728A]'
-          }`}
+        className={`pointer-events-none absolute right-2.5 ${
+          isDark ? 'text-[#9A9EB8]' : 'text-[#6D7188]'
+        }`}
       />
     </div>
   );
@@ -298,146 +171,132 @@ export const AdminPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showPlanDetails, setShowPlanDetails] = useState<boolean>(false);
 
-  const [period, setPeriod] = useState<PeriodFilter>('this_month');
   const [userFilter, setUserFilter] = useState<UserCardFilter>('all');
-  const [quizFilter, setQuizFilter] = useState<QuizCardFilter>('all');
-  const [currency, setCurrency] = useState<CurrencyCode>('USD');
-  const [overviewMetric, setOverviewMetric] = useState<OverviewMetric>('total_balance');
-  const [budgetRange, setBudgetRange] = useState<BudgetRange>('this_year');
-  const [planPeriod, setPlanPeriod] = useState<PlanPeriod>('this_month');
-  const [selectedPlan, setSelectedPlan] = useState<PlanKey>('pro');
+  const [currency, setCurrency] = useState<CurrencyCode>('MMK');
+  const [overviewMetric, setOverviewMetric] = useState<OverviewMetric>('revenue_mmk');
+  const [monthlyMode, setMonthlyMode] = useState<MonthlyMetricMode>('coins');
+  const [selectedSlug, setSelectedSlug] = useState<string>('');
 
   const [stats, setStats] = useState<ApiAdminStats | null>(null);
-  const [statsLoading, setStatsLoading] = useState<boolean>(true);
-  const [statsError, setStatsError] = useState<string | null>(null);
+  const [analytics, setAnalytics] = useState<ApiAdminAnalytics | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadStats = useCallback(async () => {
-    setStatsLoading(true);
-    setStatsError(null);
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      const data = await api.getAdminStats(uiLanguage);
-      setStats(data);
+      const [statsRes, analyticsRes] = await Promise.all([
+        api.getAdminStats(uiLanguage),
+        api.getAdminAnalytics(uiLanguage)
+      ]);
+      setStats(statsRes);
+      setAnalytics(analyticsRes);
     } catch (error) {
-      setStatsError(getErrorMessage(error));
+      setLoadError(getErrorMessage(error));
     } finally {
-      setStatsLoading(false);
+      setLoading(false);
     }
   }, [getErrorMessage, uiLanguage]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadStats();
+      void loadData();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadStats]);
+  }, [loadData]);
 
   const handleSignOut = async () => {
     await logout();
     navigate('/login', { replace: true });
   };
 
-  const periodFactor = PERIOD_MULTIPLIER[period];
-
-  const displayedTotalUsers = useMemo(() => {
-    if (!stats) return undefined;
+  // Real KPI derivations
+  const displayedUsers = useMemo(() => {
+    if (!stats) return 0;
     if (userFilter === 'active') return stats.active_users;
     if (userFilter === 'verified') return stats.verified_users;
     return stats.total_users;
   }, [stats, userFilter]);
 
-  const displayedQuizzes = useMemo(() => {
-    if (!stats) return undefined;
-    if (quizFilter === 'this_month') {
-      return Math.max(0, Math.round(stats.total_quizzes * 0.65));
-    }
-    return stats.total_quizzes;
-  }, [stats, quizFilter]);
+  const verifiedRatePct = useMemo(() => {
+    if (!stats || stats.total_users === 0) return 0;
+    return Math.round((stats.verified_users / stats.total_users) * 100);
+  }, [stats]);
 
-  const coinRevenueUsd = useMemo(() => Math.round(15700 * periodFactor), [periodFactor]);
-  const coinRevenueParts = useMemo(
-    () => formatMoneyParts(coinRevenueUsd, currency),
-    [coinRevenueUsd, currency]
+  const approvedRevenueMmk = analytics?.approved_revenue_mmk ?? 0;
+  const formattedRevenue = useMemo(
+    () => formatMoneyFromMmk(approvedRevenueMmk, currency),
+    [approvedRevenueMmk, currency]
   );
 
-  const balanceChartData = useMemo(() => {
-    const base = BALANCE_SERIES[overviewMetric];
-    const scale = period === 'this_month' ? 1 : period === 'last_month' ? 0.9 : period === 'last_90_days' ? 1.15 : 1.3;
-    const rate = overviewMetric === 'quiz_volume' ? 1 : CURRENCY_CONFIG[currency].rate;
-    return base.map((pt) => ({
+  // Real 14-day daily chart data
+  const dailyChartData = useMemo(() => {
+    const raw = analytics?.daily_series ?? [];
+    const cfg = CURRENCY_CONFIG[currency];
+    return raw.map((pt) => ({
       date: pt.date,
-      current: Math.round(pt.current * scale * rate),
-      previous: Math.round(pt.previous * scale * rate)
+      value:
+        overviewMetric === 'revenue_mmk'
+          ? currency === 'MMK'
+            ? pt.revenue_mmk
+            : Number((pt.revenue_mmk / cfg.mmkPerUnit).toFixed(2))
+          : overviewMetric === 'quizzes_created'
+          ? pt.quizzes_created
+          : pt.users_joined
     }));
-  }, [overviewMetric, period, currency]);
+  }, [analytics, overviewMetric, currency]);
 
-  const budgetChartData = useMemo(() => {
-    const rate = CURRENCY_CONFIG[currency].rate;
-    return BUDGET_SERIES[budgetRange].map((item) => ({
+  // Real 6-month bar chart data
+  const monthlyChartData = useMemo(() => {
+    const raw = analytics?.monthly_series ?? [];
+    return raw.map((pt) => ({
+      month: pt.month,
+      primary: monthlyMode === 'coins' ? pt.coins_credited : pt.quizzes_created,
+      secondary: monthlyMode === 'coins' ? pt.coins_spent : pt.users_joined
+    }));
+  }, [analytics, monthlyMode]);
+
+  // Real package breakdown for donut ring
+  const packageSlices = useMemo(() => {
+    const items = analytics?.package_breakdown ?? [];
+    return items.map((item, idx) => ({
       ...item,
-      budgetScaled: Math.round(item.budget * rate),
-      expenseScaled: Math.round(item.expense * rate)
+      color: PACKAGE_COLORS[idx % PACKAGE_COLORS.length]
     }));
-  }, [budgetRange, currency]);
+  }, [analytics]);
 
-  const exceededMonth = useMemo(
-    () => budgetChartData.find((item) => item.exceeded) ?? budgetChartData[1],
-    [budgetChartData]
-  );
+  const activePackage = useMemo(() => {
+    if (packageSlices.length === 0) return null;
+    return packageSlices.find((p) => p.slug === selectedSlug) ?? packageSlices[0];
+  }, [packageSlices, selectedSlug]);
 
-  const coinPlans = COIN_PLANS_BY_PERIOD[planPeriod];
-  const totalPlansUsd = useMemo(
-    () => coinPlans.reduce((sum, p) => sum + p.amountUsd, 0),
-    [coinPlans]
-  );
-  const totalPlansParts = useMemo(
-    () => formatMoneyParts(totalPlansUsd, currency),
-    [totalPlansUsd, currency]
-  );
-
-  const activePlanItem = useMemo(
-    () => coinPlans.find((p) => p.key === selectedPlan) ?? coinPlans[0],
-    [coinPlans, selectedPlan]
-  );
-
-  // Build segmented circular ring arcs with clean rounded caps and visible gaps
   const segmentedArcs = useMemo(() => {
-    const gapDeg = 16;
-    const totalGap = gapDeg * coinPlans.length;
-    const usableDeg = 360 - totalGap;
-    const initialAngle = 14; // start slightly clockwise of 12 o'clock like the reference design
+    const hasRevenue = packageSlices.some((p) => p.revenue_mmk > 0);
+    if (!hasRevenue) return [];
+    const nonZero = packageSlices.filter((p) => p.revenue_mmk > 0);
+    const totalRev = nonZero.reduce((sum, p) => sum + p.revenue_mmk, 0);
+    const gapDeg = nonZero.length > 1 ? 10 : 0;
+    const totalUsableDeg = 360 - gapDeg * nonZero.length;
 
-    return coinPlans.map((plan, index) => {
-      const priorOffset = coinPlans
-        .slice(0, index)
-        .reduce((acc, prev) => acc + Math.max(12, (prev.percent / 100) * usableDeg) + gapDeg, 0);
-      const sweep = Math.max(12, (plan.percent / 100) * usableDeg);
-      const startAngle = initialAngle + priorOffset;
-      const endAngle = startAngle + sweep;
-      const midAngle = startAngle + sweep / 2;
+    const spans = nonZero.map((plan) => Math.max(8, (plan.revenue_mmk / totalRev) * totalUsableDeg));
 
+    return nonZero.map((plan, idx) => {
+      const startDeg =
+        -12 +
+        spans.slice(0, idx).reduce((acc, s) => acc + s + gapDeg, 0) +
+        gapDeg / 2;
+      const endDeg = startDeg + spans[idx];
       return {
         plan,
-        startAngle,
-        endAngle,
-        midAngle,
-        path: describeArc(120, 120, 86, startAngle, endAngle)
+        path: describeArc(120, 120, 86, startDeg, Math.min(startDeg + 358, endDeg))
       };
     });
-  }, [coinPlans]);
+  }, [packageSlices]);
 
-  const activeArc = useMemo(
-    () => segmentedArcs.find((a) => a.plan.key === selectedPlan) ?? segmentedArcs[0],
-    [segmentedArcs, selectedPlan]
-  );
+  const pendingPaymentsCount = analytics?.pending_payments_count ?? 0;
 
-  const calloutPos = useMemo(() => {
-    if (!activeArc) return { left: '72%', top: '16%' };
-    const pt = polarToCartesian(120, 120, 102, activeArc.midAngle);
-    const clampedX = Math.min(82, Math.max(18, (pt.x / 240) * 100));
-    const clampedY = Math.min(82, Math.max(12, (pt.y / 240) * 100));
-    return { left: `${clampedX}%`, top: `${clampedY}%` };
-  }, [activeArc]);
-
+  // Theme tokens
   const surfaceCard = isDark
     ? 'border-[#27293B] bg-[#181A26] text-[#F2F3FA]'
     : 'border-[#ECECF5] bg-white text-[#1C1E2E]';
@@ -445,15 +304,17 @@ export const AdminPage: React.FC = () => {
     ? 'border-[#242636] bg-[#12131D] text-[#E6E8F4]'
     : 'border-[#EAEAF5] bg-[#F6F5FD] text-[#1C1E2E]';
   const mutedText = isDark ? 'text-[#969AB3]' : 'text-[#7C8098]';
-  const iconBadgeBg = isDark ? 'bg-[#252347] text-[#A295FF]' : 'bg-[#F0EEFE] text-[#7D6DF5]';
+  const iconBadgeBg = isDark
+    ? 'bg-[#252347] text-[#B8AEFF]'
+    : 'bg-[#F0EEFE] text-[#7D6DF5]';
 
   const renderSidebarContent = (isMobile: boolean) => (
     <div className="flex h-full flex-col justify-between px-3.5 py-5">
       <div>
-        {/* Brand Row */}
         <div
-          className={`mb-7 flex items-center ${!isMobile && sidebarCollapsed ? 'justify-center' : 'justify-between px-1.5'
-            }`}
+          className={`mb-7 flex items-center ${
+            !isMobile && sidebarCollapsed ? 'justify-center' : 'justify-between px-1.5'
+          }`}
         >
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#171825] text-white shadow-sm">
@@ -473,15 +334,15 @@ export const AdminPage: React.FC = () => {
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
-              className={`rounded-full p-1.5 transition-colors ${isDark ? 'hover:bg-[#232538]' : 'hover:bg-[#EAE8FA]'
-                }`}
+              className={`rounded-full p-1.5 transition-colors ${
+                isDark ? 'hover:bg-[#232538]' : 'hover:bg-[#EAE8FA]'
+              }`}
             >
               <X size={18} />
             </button>
           )}
         </div>
 
-        {/* Nav Links */}
         <nav className="flex flex-col gap-1.5" aria-label="Admin navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -516,13 +377,15 @@ export const AdminPage: React.FC = () => {
                   }
                   if (isMobile) setMobileMenuOpen(false);
                 }}
-                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-all ${!isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
-                  } ${isActive
+                className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-all ${
+                  !isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
+                } ${
+                  isActive
                     ? 'bg-[#8370F7] text-white shadow-[0_6px_18px_rgba(131,112,247,0.34)]'
                     : isDark
-                      ? 'text-[#B4B7CE] hover:bg-[#1F2132] hover:text-white'
-                      : 'text-[#474B63] hover:bg-[#ECEAFD] hover:text-[#1C1E2E]'
-                  }`}
+                    ? 'text-[#B4B7CE] hover:bg-[#1F2132] hover:text-white'
+                    : 'text-[#474B63] hover:bg-[#ECEAFD] hover:text-[#1C1E2E]'
+                }`}
               >
                 <Icon size={18} className="shrink-0" />
                 {(isMobile || !sidebarCollapsed) && <span>{item.label}</span>}
@@ -532,18 +395,19 @@ export const AdminPage: React.FC = () => {
         </nav>
       </div>
 
-      {/* Bottom Links + Theme Pill */}
       <div className="flex flex-col gap-4 pt-6">
         <div className="flex flex-col gap-1">
           <button
             type="button"
             title={!isMobile && sidebarCollapsed ? 'Help' : undefined}
             onClick={() => showToast('QuizClash Admin Analytics Console', 'info')}
-            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${!isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
-              } ${isDark
+            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+              !isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
+            } ${
+              isDark
                 ? 'text-[#B4B7CE] hover:bg-[#1F2132] hover:text-white'
                 : 'text-[#474B63] hover:bg-[#ECEAFD] hover:text-[#1C1E2E]'
-              }`}
+            }`}
           >
             <HelpCircle size={18} className="shrink-0" />
             {(isMobile || !sidebarCollapsed) && <span>Help</span>}
@@ -553,37 +417,41 @@ export const AdminPage: React.FC = () => {
             type="button"
             title={!isMobile && sidebarCollapsed ? 'Log out' : undefined}
             onClick={() => void handleSignOut()}
-            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${!isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
-              } ${isDark
+            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+              !isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
+            } ${
+              isDark
                 ? 'text-[#B4B7CE] hover:bg-[#2C1B24] hover:text-[#FF8C94]'
                 : 'text-[#474B63] hover:bg-[#FDECEF] hover:text-[#C8324B]'
-              }`}
+            }`}
           >
             <LogOut size={18} className="shrink-0" />
             {(isMobile || !sidebarCollapsed) && <span>Log out</span>}
           </button>
         </div>
 
-        {/* Circular Light / Dark Theme Pill */}
         <div
-          className={`flex items-center ${!isMobile && sidebarCollapsed ? 'justify-center' : 'px-1.5'
-            }`}
+          className={`flex items-center ${
+            !isMobile && sidebarCollapsed ? 'justify-center' : 'px-1.5'
+          }`}
         >
           <div
             role="group"
             aria-label="Theme switcher"
-            className={`inline-flex items-center gap-1 rounded-full border p-1 ${isDark ? 'border-[#2B2D40] bg-[#1B1D2B]' : 'border-[#E6E6F2] bg-white'
-              }`}
+            className={`inline-flex items-center gap-1 rounded-full border p-1 ${
+              isDark ? 'border-[#2B2D40] bg-[#1B1D2B]' : 'border-[#E6E6F2] bg-white'
+            }`}
           >
             <button
               type="button"
               aria-label="Switch to light mode"
               aria-pressed={!isDark}
               onClick={() => setTheme('light')}
-              className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${!isDark
-                ? 'bg-[#8370F7] text-white shadow-sm'
-                : 'text-[#8D91AA] hover:text-white'
-                }`}
+              className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                !isDark
+                  ? 'bg-[#8370F7] text-white shadow-sm'
+                  : 'text-[#8D91AA] hover:text-white'
+              }`}
             >
               <Sun size={14} />
             </button>
@@ -592,10 +460,11 @@ export const AdminPage: React.FC = () => {
               aria-label="Switch to dark mode"
               aria-pressed={isDark}
               onClick={() => setTheme('dark')}
-              className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${isDark
-                ? 'bg-[#8370F7] text-white shadow-sm'
-                : 'text-[#6E728A] hover:text-[#1C1E2E]'
-                }`}
+              className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                isDark
+                  ? 'bg-[#8370F7] text-white shadow-sm'
+                  : 'text-[#6E728A] hover:text-[#1C1E2E]'
+              }`}
             >
               <Moon size={14} />
             </button>
@@ -607,30 +476,32 @@ export const AdminPage: React.FC = () => {
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex overflow-hidden transition-colors ${isDark ? 'bg-[#10111A] text-[#F2F3FA]' : 'bg-[#FFFFFF] text-[#1C1E2E]'
-        }`}
+      className={`fixed inset-0 z-[100] flex overflow-hidden transition-colors ${
+        isDark ? 'bg-[#10111A] text-[#F2F3FA]' : 'bg-[#FFFFFF] text-[#1C1E2E]'
+      }`}
     >
       {/* Desktop Left Sidebar */}
       <aside
-        className={`relative hidden h-full shrink-0 border-r transition-[width] duration-200 lg:block ${sidebarBg} ${sidebarCollapsed ? 'w-[78px]' : 'w-[228px]'
-          }`}
+        className={`relative hidden h-full shrink-0 border-r transition-[width] duration-200 lg:block ${sidebarBg} ${
+          sidebarCollapsed ? 'w-[78px]' : 'w-[228px]'
+        }`}
       >
         {renderSidebarContent(false)}
-
         <button
           type="button"
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onClick={() => setSidebarCollapsed((prev) => !prev)}
-          className={`absolute -right-3 top-14 z-20 flex h-6 w-6 items-center justify-center rounded-full border shadow-sm transition-colors ${isDark
-            ? 'border-[#2D3044] bg-[#191B28] text-[#B4B7CE] hover:text-white'
-            : 'border-[#E4E5F1] bg-white text-[#5D6178] hover:text-[#1C1E2E]'
-            }`}
+          className={`absolute -right-3 top-14 z-20 flex h-6 w-6 items-center justify-center rounded-full border shadow-sm transition-colors ${
+            isDark
+              ? 'border-[#2D3044] bg-[#191B28] text-[#B4B7CE] hover:text-white'
+              : 'border-[#E4E5F1] bg-white text-[#5D6178] hover:text-[#1C1E2E]'
+          }`}
         >
           {sidebarCollapsed ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
         </button>
       </aside>
 
-      {/* Mobile Slide-Over Sidebar Drawer */}
+      {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-[120] lg:hidden">
           <button
@@ -658,10 +529,11 @@ export const AdminPage: React.FC = () => {
                 type="button"
                 aria-label="Open navigation menu"
                 onClick={() => setMobileMenuOpen(true)}
-                className={`flex h-10 w-10 items-center justify-center rounded-full border lg:hidden ${isDark
-                  ? 'border-[#2A2C3E] bg-[#181A26] text-[#E6E8F4]'
-                  : 'border-[#E7E8F3] bg-white text-[#2E3145]'
-                  }`}
+                className={`flex h-10 w-10 items-center justify-center rounded-full border lg:hidden ${
+                  isDark
+                    ? 'border-[#2A2C3E] bg-[#181A26] text-[#E6E8F4]'
+                    : 'border-[#E7E8F3] bg-white text-[#2E3145]'
+                }`}
               >
                 <Menu size={19} />
               </button>
@@ -670,7 +542,7 @@ export const AdminPage: React.FC = () => {
                   Analytics
                 </h1>
                 <p className={`mt-0.5 text-[13px] ${mutedText}`}>
-                  Detailed overview of your QuizClash platform &amp; coin analytics
+                  Live QuizClash database metrics, user growth &amp; coin revenue overview
                 </p>
               </div>
             </div>
@@ -678,17 +550,18 @@ export const AdminPage: React.FC = () => {
             <div className="flex items-center gap-2.5 sm:gap-3">
               {searchOpen && (
                 <div
-                  className={`flex h-10 items-center gap-2 rounded-full border px-3.5 ${isDark
-                    ? 'border-[#2B2D40] bg-[#181A26]'
-                    : 'border-[#E6E7F2] bg-white'
-                    }`}
+                  className={`flex h-10 items-center gap-2 rounded-full border px-3.5 ${
+                    isDark
+                      ? 'border-[#2B2D40] bg-[#181A26]'
+                      : 'border-[#E6E7F2] bg-white'
+                  }`}
                 >
                   <Search size={15} className={mutedText} />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter widgets..."
+                    placeholder="Quick search..."
                     className="w-28 bg-transparent text-xs outline-none sm:w-40"
                     autoFocus
                   />
@@ -710,37 +583,44 @@ export const AdminPage: React.FC = () => {
                 type="button"
                 aria-label="Toggle search"
                 onClick={() => setSearchOpen((prev) => !prev)}
-                className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${isDark
-                  ? 'border-[#2A2C3E] bg-[#181A26] text-[#D2D5E6] hover:border-[#444864]'
-                  : 'border-[#E6E7F2] bg-white text-[#32364C] hover:border-[#C9CBE0]'
-                  }`}
+                className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                  isDark
+                    ? 'border-[#2A2C3E] bg-[#181A26] text-[#D2D5E6] hover:border-[#444864]'
+                    : 'border-[#E6E7F2] bg-white text-[#32364C] hover:border-[#C9CBE0]'
+                }`}
               >
                 <Search size={17} />
               </button>
 
               <button
                 type="button"
-                aria-label="Refresh admin stats"
-                title="Refresh admin stats"
-                onClick={() => void loadStats()}
-                disabled={statsLoading}
-                className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${isDark
-                  ? 'border-[#2A2C3E] bg-[#181A26] text-[#D2D5E6] hover:border-[#444864]'
-                  : 'border-[#E6E7F2] bg-white text-[#32364C] hover:border-[#C9CBE0]'
-                  }`}
+                aria-label="Pending payment notifications"
+                title={
+                  pendingPaymentsCount > 0
+                    ? `${pendingPaymentsCount} pending payment slips`
+                    : 'No pending payment slips'
+                }
+                onClick={() => navigate('/admin/payments')}
+                className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                  isDark
+                    ? 'border-[#2A2C3E] bg-[#181A26] text-[#D2D5E6] hover:border-[#444864]'
+                    : 'border-[#E6E7F2] bg-white text-[#32364C] hover:border-[#C9CBE0]'
+                }`}
               >
                 <Bell size={17} />
-                <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#EF4444] text-[10px] font-bold text-white">
-                  3
-                </span>
+                {pendingPaymentsCount > 0 && (
+                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold text-white">
+                    {pendingPaymentsCount}
+                  </span>
+                )}
               </button>
 
-              {/* Profile Pill */}
               <div
-                className={`flex items-center gap-2.5 rounded-full border py-1 pl-1.5 pr-3.5 ${isDark
-                  ? 'border-[#2A2C3E] bg-[#181A26]'
-                  : 'border-[#E6E7F2] bg-white'
-                  }`}
+                className={`flex items-center gap-2.5 rounded-full border py-1 pl-1.5 pr-3.5 ${
+                  isDark
+                    ? 'border-[#2A2C3E] bg-[#181A26]'
+                    : 'border-[#E6E7F2] bg-white'
+                }`}
               >
                 <UserAvatar
                   avatarUrl={user?.avatar_url}
@@ -752,81 +632,57 @@ export const AdminPage: React.FC = () => {
                     {user?.display_name || 'Admin'}
                   </span>
                   <span className={`text-[11px] leading-tight ${mutedText}`}>
-                    {user?.email || 'admin@quizclash.com'}
+                    {user?.email || ''}
                   </span>
                 </div>
               </div>
             </div>
           </header>
 
-          {/* Filter & Action Toolbar */}
+          {/* Filter Toolbar */}
           <section
-            aria-label="Dashboard filters and widget actions"
+            aria-label="Dashboard controls"
             style={adminPopStyle(1)}
             className="admin-pop-card relative flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex flex-wrap items-center gap-2">
               <div
-                className={`flex h-10 w-10 items-center justify-center rounded-full border ${isDark
-                  ? 'border-[#2A2C3E] bg-[#181A26] text-[#D2D5E6]'
-                  : 'border-[#E6E7F2] bg-white text-[#32364C]'
-                  }`}
+                className={`flex h-10 items-center gap-2 rounded-full border px-4 text-[13px] font-medium ${
+                  isDark
+                    ? 'border-[#2A2C3E] bg-[#181A26] text-[#D2D5E6]'
+                    : 'border-[#E6E7F2] bg-white text-[#32364C]'
+                }`}
               >
-                <CalendarDays size={16} aria-hidden="true" />
-              </div>
-
-              <div className="relative inline-flex items-center">
-                <select
-                  aria-label="Time period filter"
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value as PeriodFilter)}
-                  className={`h-10 cursor-pointer appearance-none rounded-full border pl-4 pr-9 text-[13px] font-medium outline-none transition-colors ${isDark
-                    ? 'border-[#2A2C3E] bg-[#181A26] text-[#F0F1F8] hover:border-[#444864]'
-                    : 'border-[#E6E7F2] bg-white text-[#222538] hover:border-[#C9CBE0]'
-                    }`}
-                >
-                  {(Object.keys(PERIOD_LABELS) as PeriodFilter[]).map((key) => (
-                    <option
-                      key={key}
-                      value={key}
-                      className={isDark ? 'bg-[#181A26] text-[#F0F1F8]' : 'bg-white text-[#222538]'}
-                    >
-                      {PERIOD_LABELS[key]}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={14}
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute right-3.5 ${mutedText}`}
-                />
+                <CalendarDays size={15} aria-hidden="true" />
+                <span>Live Database</span>
               </div>
 
               <button
                 type="button"
-                onClick={() => void loadStats()}
-                disabled={statsLoading}
-                className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors ${isDark
-                  ? 'border-[#2A2C3E] bg-[#181A26] text-[#C8CBE0] hover:border-[#444864]'
-                  : 'border-[#E6E7F2] bg-white text-[#4A4E66] hover:border-[#C9CBE0]'
-                  }`}
+                onClick={() => void loadData()}
+                disabled={loading}
+                className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                  isDark
+                    ? 'border-[#2A2C3E] bg-[#181A26] text-[#C8CBE0] hover:border-[#444864]'
+                    : 'border-[#E6E7F2] bg-white text-[#4A4E66] hover:border-[#C9CBE0]'
+                }`}
               >
-                <RefreshCw size={13} className={statsLoading ? 'animate-spin' : ''} />
-                <span className="hidden sm:inline">Sync</span>
+                <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+                <span>Sync</span>
               </button>
             </div>
           </section>
 
           {/* Backend Error Alert */}
-          {statsError && (
+          {loadError && (
             <div
               role="alert"
               className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FCA5A5]/60 bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B91C1C]"
             >
-              <span>{statsError}</span>
+              <span>{loadError}</span>
               <button
                 type="button"
-                onClick={() => void loadStats()}
+                onClick={() => void loadData()}
                 className="rounded-full bg-white px-3 py-1 font-semibold text-[#B91C1C] shadow-xs"
               >
                 Retry
@@ -834,7 +690,7 @@ export const AdminPage: React.FC = () => {
             </div>
           )}
 
-          {/* Row 1: 3 KPI Cards (Total Users, Quizzes Generated, Coin Revenue) */}
+          {/* Row 1: 3 Real KPI Cards (Total Users, Quizzes Generated, Coin Revenue) */}
           <section
             aria-label="Key platform metrics"
             className="grid grid-cols-1 gap-4 md:grid-cols-3"
@@ -861,13 +717,7 @@ export const AdminPage: React.FC = () => {
 
               <div className="mt-3 flex items-baseline gap-1.5">
                 <span className="text-[32px] font-bold leading-none tracking-tight sm:text-[34px]">
-                  {statsLoading ? (
-                    '…'
-                  ) : displayedTotalUsers !== undefined ? (
-                    <RollingNumber value={displayedTotalUsers} delayMs={240} />
-                  ) : (
-                    '—'
-                  )}
+                  {loading ? '…' : <RollingNumber value={displayedUsers} delayMs={240} />}
                 </span>
                 <span className={`text-sm font-medium ${mutedText}`}>users</span>
               </div>
@@ -876,7 +726,7 @@ export const AdminPage: React.FC = () => {
                 <div className="min-w-0">
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F8EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#159947]">
                     <TrendingUp size={12} aria-hidden="true" />
-                    12.1%
+                    {verifiedRatePct}% verified
                   </span>
                   <p className={`mt-2 text-[11.5px] leading-snug ${mutedText}`}>
                     <strong className={isDark ? 'text-[#E5E7F2]' : 'text-[#2F3247]'}>
@@ -893,7 +743,7 @@ export const AdminPage: React.FC = () => {
                     </span>
                     <span className={mutedText}>
                       <strong className={isDark ? 'text-[#ECEEF7]' : 'text-[#2D3044]'}>
-                        {stats?.active_users?.toLocaleString() ?? '—'}
+                        {stats?.active_users?.toLocaleString() ?? '0'}
                       </strong>{' '}
                       active
                     </span>
@@ -904,7 +754,7 @@ export const AdminPage: React.FC = () => {
                     </span>
                     <span className={mutedText}>
                       <strong className={isDark ? 'text-[#ECEEF7]' : 'text-[#2D3044]'}>
-                        {stats?.verified_users?.toLocaleString() ?? '—'}
+                        {stats?.verified_users?.toLocaleString() ?? '0'}
                       </strong>{' '}
                       verified
                     </span>
@@ -920,42 +770,34 @@ export const AdminPage: React.FC = () => {
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-semibold">Quizzes Generated</h2>
-                <PillSelect
-                  value={quizFilter}
-                  onChange={setQuizFilter}
-                  ariaLabel="Quizzes generated filter"
-                  isDark={isDark}
-                  options={[
-                    { value: 'all', label: 'All' },
-                    { value: 'this_month', label: 'Month' }
-                  ]}
-                />
+                <span
+                  className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                    isDark
+                      ? 'border-[#2E3042] bg-[#1E202E] text-[#E5E7F2]'
+                      : 'border-[#E6E7F2] bg-white text-[#2F3247]'
+                  }`}
+                >
+                  All time
+                </span>
               </div>
 
               <div className="mt-3 flex items-baseline gap-1.5">
                 <span className="text-[32px] font-bold leading-none tracking-tight sm:text-[34px]">
-                  {statsLoading ? (
-                    '…'
-                  ) : displayedQuizzes !== undefined ? (
-                    <RollingNumber value={displayedQuizzes} delayMs={330} />
-                  ) : (
-                    '—'
-                  )}
+                  {loading ? '…' : <RollingNumber value={stats?.total_quizzes ?? 0} delayMs={330} />}
                 </span>
                 <span className={`text-sm font-medium ${mutedText}`}>quizzes</span>
               </div>
 
               <div className="mt-5 flex items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F8EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#159947]">
-                    <TrendingUp size={12} aria-hidden="true" />
-                    6.3%
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F0EEFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#6D5CE7]">
+                    {analytics?.total_coins_spent?.toLocaleString() ?? '0'} coins spent
                   </span>
                   <p className={`mt-2 text-[11.5px] leading-snug ${mutedText}`}>
                     <strong className={isDark ? 'text-[#E5E7F2]' : 'text-[#2F3247]'}>
                       {stats?.total_attempts?.toLocaleString() ?? '0'} attempts
                     </strong>{' '}
-                    recorded so far
+                    recorded in database
                   </p>
                 </div>
 
@@ -966,7 +808,7 @@ export const AdminPage: React.FC = () => {
                     </span>
                     <span className={mutedText}>
                       <strong className={isDark ? 'text-[#ECEEF7]' : 'text-[#2D3044]'}>
-                        {stats?.total_attempts?.toLocaleString() ?? '—'}
+                        {stats?.total_attempts?.toLocaleString() ?? '0'}
                       </strong>{' '}
                       attempts
                     </span>
@@ -977,7 +819,7 @@ export const AdminPage: React.FC = () => {
                     </span>
                     <span className={mutedText}>
                       <strong className={isDark ? 'text-[#ECEEF7]' : 'text-[#2D3044]'}>
-                        {stats?.admin_users?.toLocaleString() ?? '—'}
+                        {stats?.admin_users?.toLocaleString() ?? '0'}
                       </strong>{' '}
                       admins
                     </span>
@@ -999,36 +841,35 @@ export const AdminPage: React.FC = () => {
                   ariaLabel="Coin revenue currency"
                   isDark={isDark}
                   options={[
-                    { value: 'USD', label: 'USD' },
                     { value: 'MMK', label: 'MMK' },
+                    { value: 'USD', label: 'USD' },
                     { value: 'THB', label: 'THB' }
                   ]}
                 />
               </div>
 
               <div className="mt-3 flex items-baseline">
-                <span className="text-[32px] font-bold leading-none tracking-tight sm:text-[34px]">
-                  <RollingNumber value={coinRevenueParts.whole} delayMs={420} />
+                <span className="text-[30px] font-bold leading-none tracking-tight sm:text-[32px]">
+                  {loading ? '…' : <RollingNumber value={formattedRevenue} delayMs={420} />}
                 </span>
-                {coinRevenueParts.frac && (
-                  <span className={`text-[26px] font-semibold leading-none ${mutedText}`}>
-                    <RollingNumber value={coinRevenueParts.frac} delayMs={480} />
-                  </span>
-                )}
               </div>
 
               <div className="mt-5 flex items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FDEEEF] px-2.5 py-0.5 text-[11px] font-semibold text-[#D94A5B]">
-                    <TrendingDown size={12} aria-hidden="true" />
-                    2.4%
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      pendingPaymentsCount > 0
+                        ? 'bg-[#FFF7E6] text-[#D97706]'
+                        : 'bg-[#E8F8EF] text-[#159947]'
+                    }`}
+                  >
+                    {pendingPaymentsCount} pending slips
                   </span>
                   <p className={`mt-2 text-[11.5px] leading-snug ${mutedText}`}>
-                    You earned extra{' '}
                     <strong className={isDark ? 'text-[#E5E7F2]' : 'text-[#2F3247]'}>
-                      {formatCompactMoney(1700, currency)}
+                      {analytics?.total_coins_credited?.toLocaleString() ?? '0'} coins
                     </strong>{' '}
-                    compared to last month
+                    total credited
                   </p>
                 </div>
 
@@ -1038,8 +879,10 @@ export const AdminPage: React.FC = () => {
                       <ArrowLeftRight size={13} aria-hidden="true" />
                     </span>
                     <span className={mutedText}>
-                      <strong className={isDark ? 'text-[#ECEEF7]' : 'text-[#2D3044]'}>50</strong>{' '}
-                      transactions
+                      <strong className={isDark ? 'text-[#ECEEF7]' : 'text-[#2D3044]'}>
+                        {analytics?.approved_payments_count ?? 0}
+                      </strong>{' '}
+                      approved
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1047,7 +890,9 @@ export const AdminPage: React.FC = () => {
                       <LayoutGrid size={13} aria-hidden="true" />
                     </span>
                     <span className={mutedText}>
-                      <strong className={isDark ? 'text-[#ECEEF7]' : 'text-[#2D3044]'}>3</strong>{' '}
+                      <strong className={isDark ? 'text-[#ECEEF7]' : 'text-[#2D3044]'}>
+                        {analytics?.active_packages_count ?? 0}
+                      </strong>{' '}
                       coin plans
                     </span>
                   </div>
@@ -1056,48 +901,38 @@ export const AdminPage: React.FC = () => {
             </article>
           </section>
 
-          {/* Row 2 & 3: Main Asymmetric Analytics Grid (8 cols Left stacked + 4 cols Right Statistics) */}
+          {/* Row 2 & 3: Main Asymmetric Analytics Grid */}
           <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            {/* Left Column: Total balance overview + Comparing of budget and expense */}
+            {/* Left Column: 14-Day Daily Activity + 6-Month Coin Flow */}
             <div className="flex flex-col gap-5 xl:col-span-8">
-              {/* Total balance overview */}
+              {/* Total balance / Daily overview */}
               <article
                 style={adminPopStyle(5)}
-                className={`admin-pop-card rounded-3xl border p-5 sm:p-6 shadow-[0_2px_12px_rgba(18,20,40,0.03)] ${surfaceCard}`}
+                className={`admin-pop-card rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] sm:p-6 ${surfaceCard}`}
               >
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-[16px] font-semibold">Total balance overview</h2>
-
-                  <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                    <div className={`flex items-center gap-4 text-xs ${mutedText}`}>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-full bg-[#7D6DF5]" />
-                        <span>This month</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-[#B7B1F0]" />
-                        <span>Same period last month</span>
-                      </span>
-                    </div>
-
-                    <PillSelect
-                      value={overviewMetric}
-                      onChange={setOverviewMetric}
-                      ariaLabel="Balance overview metric"
-                      isDark={isDark}
-                      options={[
-                        { value: 'total_balance', label: 'Total balance' },
-                        { value: 'coin_revenue', label: 'Coin revenue' },
-                        { value: 'quiz_volume', label: 'Quiz volume' }
-                      ]}
-                    />
+                  <div>
+                    <h2 className="text-[16px] font-semibold">Total balance overview</h2>
+                    <p className={`text-[12px] ${mutedText}`}>Last 14 days from live database records</p>
                   </div>
+
+                  <PillSelect
+                    value={overviewMetric}
+                    onChange={setOverviewMetric}
+                    ariaLabel="Balance overview metric"
+                    isDark={isDark}
+                    options={[
+                      { value: 'revenue_mmk', label: 'Coin revenue' },
+                      { value: 'quizzes_created', label: 'Quizzes created' },
+                      { value: 'users_joined', label: 'New users' }
+                    ]}
+                  />
                 </div>
 
                 <div className="h-[235px] w-full sm:h-[255px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart
-                      data={balanceChartData}
+                      data={dailyChartData}
                       margin={{ top: 14, right: 12, left: 0, bottom: 0 }}
                     >
                       <defs>
@@ -1121,59 +956,47 @@ export const AdminPage: React.FC = () => {
                       <YAxis
                         axisLine={false}
                         tickLine={false}
+                        allowDecimals={false}
                         width={58}
                         tick={{ fill: isDark ? '#8C90AA' : '#8E92A9', fontSize: 11 }}
                         tickFormatter={(val: number) =>
-                          overviewMetric === 'quiz_volume'
-                            ? val.toLocaleString()
-                            : `${CURRENCY_CONFIG[currency].symbol}${val.toLocaleString()}`
+                          overviewMetric === 'revenue_mmk'
+                            ? `${CURRENCY_CONFIG[currency].symbol}${val.toLocaleString()}`
+                            : val.toLocaleString()
                         }
                       />
                       <Tooltip
                         cursor={{ stroke: '#8370F7', strokeDasharray: '4 4', strokeOpacity: 0.4 }}
                         content={({ active, payload, label }) => {
                           if (!active || !payload?.length) return null;
-                          const currentVal = Number(payload[0]?.value ?? 0);
-                          const prevVal = Number(payload[1]?.value ?? 0);
-                          const prefix =
-                            overviewMetric === 'quiz_volume'
-                              ? ''
-                              : CURRENCY_CONFIG[currency].symbol;
+                          const val = Number(payload[0]?.value ?? 0);
+                          const unitLabel =
+                            overviewMetric === 'revenue_mmk'
+                              ? currency === 'MMK'
+                                ? `${val.toLocaleString()} MMK`
+                                : `${CURRENCY_CONFIG[currency].symbol}${val.toLocaleString()}`
+                              : overviewMetric === 'quizzes_created'
+                              ? `${val} quizzes`
+                              : `${val} users`;
                           return (
                             <div
-                              className={`rounded-2xl border px-3.5 py-2 text-xs shadow-lg ${isDark
-                                ? 'border-[#33364D] bg-[#1D1F2E] text-white'
-                                : 'border-[#E6E7F2] bg-white text-[#1C1E2E]'
-                                }`}
+                              className={`rounded-2xl border px-3.5 py-2 text-xs shadow-lg ${
+                                isDark
+                                  ? 'border-[#33364D] bg-[#1D1F2E] text-white'
+                                  : 'border-[#E6E7F2] bg-white text-[#1C1E2E]'
+                              }`}
                             >
                               <div className={`mb-1 text-[10.5px] font-medium ${mutedText}`}>
                                 {label}
                               </div>
-                              <div className="font-bold text-[#7D6DF5]">
-                                {prefix}
-                                {currentVal.toLocaleString()}
-                              </div>
-                              <div className={`mt-0.5 text-[11px] ${mutedText}`}>
-                                Prev: {prefix}
-                                {prevVal.toLocaleString()}
-                              </div>
+                              <div className="font-bold text-[#7D6DF5]">{unitLabel}</div>
                             </div>
                           );
                         }}
                       />
                       <Area
                         type="monotone"
-                        dataKey="previous"
-                        stroke="#BDB8F0"
-                        strokeWidth={1.8}
-                        strokeDasharray="4 4"
-                        fill="none"
-                        dot={false}
-                        activeDot={{ r: 4, fill: '#BDB8F0', strokeWidth: 0 }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="current"
+                        dataKey="value"
                         stroke="#7D6DF5"
                         strokeWidth={2.5}
                         fill="url(#qcBalanceFill)"
@@ -1190,88 +1013,52 @@ export const AdminPage: React.FC = () => {
                 </div>
               </article>
 
-              {/* Comparing of budget and expense */}
+              {/* 6-Month Comparison Chart (Real DB Data) */}
               <article
                 style={adminPopStyle(6)}
-                className={`admin-pop-card rounded-3xl border p-5 sm:p-6 shadow-[0_2px_12px_rgba(18,20,40,0.03)] ${surfaceCard}`}
+                className={`admin-pop-card rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] sm:p-6 ${surfaceCard}`}
               >
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-[16px] font-semibold">Comparing of budget and expense</h2>
+                  <div>
+                    <h2 className="text-[16px] font-semibold">
+                      {monthlyMode === 'coins'
+                        ? 'Coins credited vs spent'
+                        : 'Monthly quizzes & signups'}
+                    </h2>
+                    <p className={`text-[12px] ${mutedText}`}>Last 6 months from real transactions</p>
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-3 sm:gap-4">
                     <div className={`flex items-center gap-4 text-xs ${mutedText}`}>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="h-2.5 w-2.5 rounded-full bg-[#7D6DF5]" />
-                        <span>Expense</span>
+                        <span>{monthlyMode === 'coins' ? 'Credited' : 'Quizzes'}</span>
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="h-2.5 w-2.5 rounded-full bg-[#C9C2FA]" />
-                        <span>Budget</span>
+                        <span>{monthlyMode === 'coins' ? 'Spent' : 'Signups'}</span>
                       </span>
                     </div>
 
                     <PillSelect
-                      value={budgetRange}
-                      onChange={setBudgetRange}
-                      ariaLabel="Budget comparison range"
+                      value={monthlyMode}
+                      onChange={setMonthlyMode}
+                      ariaLabel="Monthly comparison metric"
                       isDark={isDark}
                       options={[
-                        { value: 'this_year', label: 'This year' },
-                        { value: 'last_year', label: 'Last year' },
-                        { value: 'last_6_months', label: 'Last 6 months' }
+                        { value: 'coins', label: 'Coin flow' },
+                        { value: 'activity', label: 'Platform activity' }
                       ]}
                     />
                   </div>
                 </div>
 
-                {/* Floating Exceeded Callout Pill (matching reference Feb callout) */}
-                {exceededMonth && (
-                  <div className="mb-2 flex items-center justify-start sm:pl-[14%]">
-                    <div
-                      className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-[11px] shadow-xs ${isDark
-                        ? 'border-[#33364D] bg-[#202234] text-[#D8DAF0]'
-                        : 'border-[#E9E9F4] bg-white text-[#5E627A]'
-                        }`}
-                    >
-                      <span className="h-2 w-2 rounded-full bg-[#7D6DF5]" />
-                      <span>
-                        {exceededMonth.month}: Exceeded by{' '}
-                        <strong className={isDark ? 'text-white' : 'text-[#1C1E2E]'}>
-                          {exceededMonth.exceededPct ?? 20}%{' '}
-                          {formatCompactMoney(exceededMonth.exceededDiff ?? 500, currency)}
-                        </strong>
-                      </span>
-                    </div>
-                  </div>
-                )}
-
                 <div className="h-[205px] w-full sm:h-[220px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
-                      data={budgetChartData}
-                      barGap="-100%"
+                      data={monthlyChartData}
                       margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
                     >
-                      <defs>
-                        <pattern
-                          id="qcExceededStripe"
-                          width="8"
-                          height="8"
-                          patternUnits="userSpaceOnUse"
-                          patternTransform="rotate(45)"
-                        >
-                          <rect width="8" height="8" fill="#8B7AF8" />
-                          <line
-                            x1="0"
-                            y1="0"
-                            x2="0"
-                            y2="8"
-                            stroke="#FFFFFF"
-                            strokeOpacity="0.65"
-                            strokeWidth="3.5"
-                          />
-                        </pattern>
-                      </defs>
                       <CartesianGrid
                         vertical={false}
                         stroke={isDark ? '#272A3D' : '#EFEFF7'}
@@ -1287,129 +1074,99 @@ export const AdminPage: React.FC = () => {
                       <YAxis
                         axisLine={false}
                         tickLine={false}
-                        width={56}
+                        allowDecimals={false}
+                        width={52}
                         tick={{ fill: isDark ? '#8C90AA' : '#8E92A9', fontSize: 11 }}
-                        tickFormatter={(val: number) =>
-                          `${CURRENCY_CONFIG[currency].symbol}${val.toLocaleString()}`
-                        }
                       />
                       <Tooltip
-                        cursor={{ fill: isDark ? 'rgba(131,112,247,0.08)' : 'rgba(131,112,247,0.06)' }}
+                        cursor={{
+                          fill: isDark ? 'rgba(131,112,247,0.08)' : 'rgba(131,112,247,0.06)'
+                        }}
                         content={({ active, payload, label }) => {
                           if (!active || !payload?.length) return null;
-                          const row = payload[0]?.payload as {
-                            budgetScaled: number;
-                            expenseScaled: number;
-                            exceeded?: boolean;
-                          };
-                          const sym = CURRENCY_CONFIG[currency].symbol;
+                          const pVal = Number(payload[0]?.value ?? 0);
+                          const sVal = Number(payload[1]?.value ?? 0);
                           return (
                             <div
-                              className={`rounded-2xl border px-3.5 py-2 text-xs shadow-lg ${isDark
-                                ? 'border-[#33364D] bg-[#1D1F2E] text-white'
-                                : 'border-[#E6E7F2] bg-white text-[#1C1E2E]'
-                                }`}
+                              className={`rounded-2xl border px-3.5 py-2 text-xs shadow-lg ${
+                                isDark
+                                  ? 'border-[#33364D] bg-[#1D1F2E] text-white'
+                                  : 'border-[#E6E7F2] bg-white text-[#1C1E2E]'
+                              }`}
                             >
                               <div className="mb-1 font-semibold">{label}</div>
                               <div className="flex items-center justify-between gap-4">
-                                <span className={mutedText}>Budget</span>
-                                <span className="font-semibold">
-                                  {sym}
-                                  {row.budgetScaled.toLocaleString()}
+                                <span className={mutedText}>
+                                  {monthlyMode === 'coins' ? 'Credited' : 'Quizzes'}
+                                </span>
+                                <span className="font-semibold text-[#7D6DF5]">
+                                  {pVal.toLocaleString()}
                                 </span>
                               </div>
                               <div className="mt-0.5 flex items-center justify-between gap-4">
-                                <span className={mutedText}>Expense</span>
-                                <span className="font-semibold text-[#7D6DF5]">
-                                  {sym}
-                                  {row.expenseScaled.toLocaleString()}
+                                <span className={mutedText}>
+                                  {monthlyMode === 'coins' ? 'Spent' : 'Signups'}
                                 </span>
+                                <span className="font-semibold">{sVal.toLocaleString()}</span>
                               </div>
-                              {row.exceeded && (
-                                <div className="mt-1 text-[10.5px] font-semibold text-[#D94A5B]">
-                                  Budget exceeded
-                                </div>
-                              )}
                             </div>
                           );
                         }}
                       />
                       <Bar
-                        dataKey="budgetScaled"
-                        name="Budget"
-                        barSize={30}
-                        radius={[14, 14, 6, 6]}
-                        fill={isDark ? '#3B366B' : '#C9C2FA'}
+                        dataKey="primary"
+                        barSize={24}
+                        radius={[10, 10, 4, 4]}
+                        fill="#7D6DF5"
                       />
                       <Bar
-                        dataKey="expenseScaled"
-                        name="Expense"
-                        barSize={30}
-                        radius={[14, 14, 6, 6]}
-                      >
-                        {budgetChartData.map((entry) => (
-                          <Cell
-                            key={entry.month}
-                            fill={entry.exceeded ? 'url(#qcExceededStripe)' : '#7D6DF5'}
-                          />
-                        ))}
-                      </Bar>
+                        dataKey="secondary"
+                        barSize={24}
+                        radius={[10, 10, 4, 4]}
+                        fill={isDark ? '#3B366B' : '#C9C2FA'}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </article>
             </div>
 
-            {/* Right Column: Full-Height Statistics Card with Segmented 3-Plan Ring (Pro, Plus, Ultra) */}
+            {/* Right Column: Real Coin Packages Statistics Card */}
             <article
               style={adminPopStyle(7)}
-              className={`admin-pop-card flex flex-col justify-between rounded-3xl border p-5 sm:p-6 shadow-[0_2px_12px_rgba(18,20,40,0.03)] xl:col-span-4 ${surfaceCard}`}
+              className={`admin-pop-card flex flex-col justify-between rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] sm:p-6 xl:col-span-4 ${surfaceCard}`}
             >
               <div>
-                {/* Card Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-[16px] font-semibold">Statistics</h2>
-                  <div className="flex items-center gap-2">
-                    <PillSelect
-                      value={planPeriod}
-                      onChange={setPlanPeriod}
-                      ariaLabel="Statistics coin plan period"
-                      isDark={isDark}
-                      options={[
-                        { value: 'this_month', label: 'Coin plans' },
-                        { value: 'last_month', label: 'Last month' },
-                        { value: 'this_year', label: 'This year' }
-                      ]}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPlanDetails((prev) => !prev)}
-                      className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-medium transition-colors ${showPlanDetails
+                  <button
+                    type="button"
+                    onClick={() => setShowPlanDetails((prev) => !prev)}
+                    className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-medium transition-colors ${
+                      showPlanDetails
                         ? 'border-[#8370F7] bg-[#8370F7] text-white'
                         : isDark
-                          ? 'border-[#2E3042] bg-[#1E202E] text-[#E5E7F2] hover:border-[#494D6B]'
-                          : 'border-[#E6E7F2] bg-white text-[#2F3247] hover:border-[#CBCDE3]'
-                        }`}
-                    >
-                      <span>Details</span>
-                      <ChevronRight size={13} aria-hidden="true" />
-                    </button>
-                  </div>
+                        ? 'border-[#2E3042] bg-[#1E202E] text-[#E5E7F2] hover:border-[#494D6B]'
+                        : 'border-[#E6E7F2] bg-white text-[#2F3247] hover:border-[#CBCDE3]'
+                    }`}
+                  >
+                    <span>Details</span>
+                    <ChevronRight size={13} aria-hidden="true" />
+                  </button>
                 </div>
 
                 <p className={`mt-2.5 text-[12.5px] leading-relaxed ${mutedText}`}>
-                  Coin package breakdown across Pro, Plus, and Ultra plans for the selected period.
+                  Approved coin package revenue across your active database packages.
                 </p>
 
                 {/* Segmented Circular Donut Ring */}
-                <div className="relative mx-auto my-6 flex aspect-square w-full max-w-[270px] items-center justify-center">
+                <div className="relative mx-auto my-6 flex aspect-square w-full max-w-[260px] items-center justify-center">
                   <svg
                     viewBox="0 0 240 240"
                     className="h-full w-full overflow-visible"
                     role="img"
-                    aria-label="Coin plan distribution chart for Pro, Plus, and Ultra"
+                    aria-label="Coin package revenue distribution"
                   >
-                    {/* Subtle track background */}
                     <circle
                       cx="120"
                       cy="120"
@@ -1418,13 +1175,11 @@ export const AdminPage: React.FC = () => {
                       stroke={isDark ? '#232638' : '#F3F3FA'}
                       strokeWidth="18"
                     />
-
-                    {/* 3 Segmented Rounded Arcs (Pro, Plus, Ultra) */}
                     {segmentedArcs.map(({ plan, path }) => {
-                      const isSelected = plan.key === selectedPlan;
+                      const isSelected = activePackage?.slug === plan.slug;
                       return (
                         <path
-                          key={plan.key}
+                          key={plan.slug}
                           d={path}
                           fill="none"
                           stroke={plan.color}
@@ -1432,108 +1187,94 @@ export const AdminPage: React.FC = () => {
                           strokeLinecap="round"
                           className="cursor-pointer transition-all duration-200"
                           opacity={isSelected ? 1 : 0.88}
-                          onMouseEnter={() => setSelectedPlan(plan.key)}
-                          onClick={() => setSelectedPlan(plan.key)}
+                          onMouseEnter={() => setSelectedSlug(plan.slug)}
+                          onClick={() => setSelectedSlug(plan.slug)}
                         />
                       );
                     })}
                   </svg>
 
-                  {/* Center Summary Value */}
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
                     <span className={`text-[11.5px] font-medium ${mutedText}`}>
-                      {planPeriod === 'this_year' ? 'This year plans' : 'This month plans'}
+                      Approved revenue
                     </span>
-                    <div className="mt-1 flex items-baseline justify-center">
-                      <span className="text-[26px] font-bold leading-none tracking-tight sm:text-[28px]">
-                        <RollingNumber value={totalPlansParts.whole} delayMs={620} />
+                    <div className="mt-1 text-[22px] font-bold leading-none tracking-tight sm:text-[24px]">
+                      <RollingNumber value={formattedRevenue} delayMs={620} />
+                    </div>
+                    {activePackage && (
+                      <span className="mt-2 rounded-full bg-[#8370F7]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#7D6DF5]">
+                        {activePackage.name} · {activePackage.orders} orders
                       </span>
-                      {totalPlansParts.frac && (
-                        <span className={`text-[20px] font-semibold leading-none ${mutedText}`}>
-                          <RollingNumber value={totalPlansParts.frac} delayMs={680} />
-                        </span>
-                      )}
-                    </div>
-                    <span className="mt-1.5 rounded-full bg-[#8370F7]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#7D6DF5]">
-                      {activePlanItem.name} · {activePlanItem.percent}%
-                    </span>
-                  </div>
-
-                  {/* Floating Active Segment Callout Pill (matching 40% / $2,500 pill in reference) */}
-                  <div
-                    style={{ left: calloutPos.left, top: calloutPos.top }}
-                    className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-2xl border px-3 py-1.5 text-center shadow-[0_6px_20px_rgba(20,22,45,0.12)] transition-all duration-200 ${isDark
-                      ? 'border-[#33364D] bg-[#202336] text-white'
-                      : 'border-[#ECECF6] bg-white text-[#1C1E2E]'
-                      }`}
-                  >
-                    <div className={`text-[10.5px] font-semibold leading-tight ${mutedText}`}>
-                      {activePlanItem.name} · {activePlanItem.percent}%
-                    </div>
-                    <div className="text-[12.5px] font-bold leading-tight">
-                      {formatCompactMoney(activePlanItem.amountUsd, currency)}
-                    </div>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Coin Plan Legend (Pro, Plus, Ultra) + Optional Details Table */}
+              {/* Real Package Breakdown Grid */}
               <div className="flex flex-col gap-3">
-                <div className="grid grid-cols-3 gap-2">
-                  {coinPlans.map((plan) => {
-                    const isSelected = plan.key === selectedPlan;
-                    return (
-                      <button
-                        key={plan.key}
-                        type="button"
-                        onClick={() => setSelectedPlan(plan.key)}
-                        className={`flex flex-col items-start rounded-2xl border px-3 py-2.5 text-left transition-all ${isSelected
-                          ? 'border-[#8370F7] bg-[#8370F7]/10'
-                          : isDark
-                            ? 'border-[#27293B] bg-[#1E202E]/60 hover:border-[#3E415C]'
-                            : 'border-[#EFEFF7] bg-[#FAFAFE] hover:border-[#D8D9EC]'
+                {packageSlices.length === 0 ? (
+                  <p className={`text-center text-xs ${mutedText}`}>No coin packages in database.</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {packageSlices.map((plan) => {
+                      const isSelected = activePackage?.slug === plan.slug;
+                      return (
+                        <button
+                          key={plan.slug}
+                          type="button"
+                          onClick={() => setSelectedSlug(plan.slug)}
+                          className={`flex flex-col items-start rounded-2xl border px-3 py-2.5 text-left transition-all ${
+                            isSelected
+                              ? 'border-[#8370F7] bg-[#8370F7]/10'
+                              : isDark
+                              ? 'border-[#27293B] bg-[#1E202E]/60 hover:border-[#3E415C]'
+                              : 'border-[#EFEFF7] bg-[#FAFAFE] hover:border-[#D8D9EC]'
                           }`}
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: plan.color }}
-                          />
-                          <span>{plan.name}</span>
-                        </span>
-                        <span className={`mt-1 text-[11px] font-medium ${mutedText}`}>
-                          {plan.percent}% · {formatCompactMoney(plan.amountUsd, currency)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                        >
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: plan.color }}
+                            />
+                            <span className="truncate">{plan.name}</span>
+                          </span>
+                          <span className={`mt-1 text-[11px] font-medium ${mutedText}`}>
+                            {plan.orders} orders · {formatMoneyFromMmk(plan.revenue_mmk, currency)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
-                {showPlanDetails && (
+                {showPlanDetails && packageSlices.length > 0 && (
                   <div
-                    className={`rounded-2xl border p-3 text-xs ${isDark
-                      ? 'border-[#2A2D42] bg-[#141622]'
-                      : 'border-[#ECECF5] bg-[#F9F9FE]'
-                      }`}
+                    className={`rounded-2xl border p-3 text-xs ${
+                      isDark
+                        ? 'border-[#2A2D42] bg-[#141622]'
+                        : 'border-[#ECECF5] bg-[#F9F9FE]'
+                    }`}
                   >
                     <div className="mb-2 flex items-center justify-between font-semibold">
-                      <span>Coin Plan Details</span>
-                      <span className={mutedText}>Subscribers</span>
+                      <span>Database Packages</span>
+                      <span className={mutedText}>Price · Orders</span>
                     </div>
                     <div className="flex flex-col gap-2">
-                      {coinPlans.map((plan) => (
-                        <div key={plan.key} className="flex items-center justify-between">
+                      {packageSlices.map((plan) => (
+                        <div key={plan.slug} className="flex items-center justify-between">
                           <span className="inline-flex items-center gap-2">
                             <span
                               className="h-2 w-2 rounded-full"
                               style={{ backgroundColor: plan.color }}
                             />
-                            <span className="font-medium">{plan.name} Plan</span>
+                            <span className="font-medium">
+                              {plan.name} ({plan.coins}c)
+                            </span>
                           </span>
                           <span className={mutedText}>
-                            {plan.subscribers.toLocaleString()} users ·{' '}
+                            {plan.price_mmk.toLocaleString()} MMK ·{' '}
                             <strong className={isDark ? 'text-white' : 'text-[#1C1E2E]'}>
-                              {formatCompactMoney(plan.amountUsd, currency)}
+                              {plan.orders}
                             </strong>
                           </span>
                         </div>

@@ -33,6 +33,7 @@ export interface UserProfile {
   is_active: boolean;
   coins?: number;
   email_verified_at: string | null; // ISO datetime
+  created_at?: string | null;
   has_password?: boolean;
   oauth_providers?: string[];
 }
@@ -307,6 +308,146 @@ export interface ApiAdminPaymentRequest {
   reviewed_by?: number | null;
   reviewed_at?: string | null;
   created_at?: string | null;
+}
+
+export interface ApiAdminDailyMetric {
+  date: string;
+  revenue_mmk: number;
+  quizzes_created: number;
+  users_joined: number;
+}
+
+export interface ApiAdminMonthlyMetric {
+  month: string;
+  revenue_mmk: number;
+  coins_credited: number;
+  coins_spent: number;
+  quizzes_created: number;
+  users_joined: number;
+}
+
+export interface ApiAdminPackageBreakdown {
+  slug: string;
+  name: string;
+  coins: number;
+  price_mmk: number;
+  orders: number;
+  revenue_mmk: number;
+  percent: number;
+}
+
+export interface ApiAdminAnalytics {
+  approved_revenue_mmk: number;
+  approved_payments_count: number;
+  pending_payments_count: number;
+  rejected_payments_count: number;
+  total_coins_credited: number;
+  total_coins_spent: number;
+  active_packages_count: number;
+  total_packages_count: number;
+  daily_series: ApiAdminDailyMetric[];
+  monthly_series: ApiAdminMonthlyMetric[];
+  package_breakdown: ApiAdminPackageBreakdown[];
+}
+
+export type CoinBadgeTone = 'none' | 'primary' | 'dark';
+
+export interface ApiAdminCoinPackage {
+  id: number;
+  slug: string;
+  name: string;
+  subtitle: string;
+  coins: number;
+  price_mmk: number;
+  badge: string;
+  badge_tone: CoinBadgeTone;
+  featured: boolean;
+  perks: string[];
+  is_active: boolean;
+  sort_order: number;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ApiAdminCoinPackageCreate {
+  name: string;
+  subtitle?: string;
+  coins: number;
+  price_mmk: number;
+  badge?: string;
+  badge_tone?: CoinBadgeTone;
+  featured?: boolean;
+  perks?: string[];
+  is_active?: boolean;
+}
+
+export interface ApiAdminCoinPackageUpdate {
+  name?: string;
+  subtitle?: string;
+  coins?: number;
+  price_mmk?: number;
+  badge?: string;
+  badge_tone?: CoinBadgeTone;
+  featured?: boolean;
+  perks?: string[];
+  is_active?: boolean;
+  sort_order?: number;
+}
+
+export interface ApiAdminPaymentMethod {
+  id: number;
+  provider_key: string;
+  name: string;
+  account_name: string;
+  account_number: string;
+  qr_image?: string | null;
+  note: string;
+  accent_color: string;
+  is_active: boolean;
+  sort_order: number;
+  updated_at?: string | null;
+}
+
+export interface ApiAdminPaymentMethodUpdate {
+  name?: string;
+  account_name?: string;
+  account_number?: string;
+  qr_image?: string | null;
+  note?: string;
+  accent_color?: string;
+  is_active?: boolean;
+}
+
+export interface ApiAdminSystemConfig {
+  environment: string;
+  app_base_url: string;
+  max_upload_size_mb: number;
+  allowed_file_types: string[];
+  default_questions_per_quiz: number;
+  min_definitions_for_generation: number;
+  pdf_font_name: string;
+  llm_configured: boolean;
+  llm_model: string;
+  llm_max_tokens: number;
+  llm_max_input_chars: number;
+  llm_timeout_seconds: number;
+  llm_max_keywords: number;
+  rate_limit_llm_max_requests: number;
+  rate_limit_llm_window_seconds: number;
+  access_token_expire_minutes: number;
+  refresh_token_expire_days: number;
+  email_token_expire_hours: number;
+  password_reset_expire_hours: number;
+  cookie_secure: boolean;
+  cookie_samesite: string;
+  rate_limit_auth_max_requests: number;
+  rate_limit_auth_window_seconds: number;
+  email_provider: string;
+  email_from_name: string;
+  email_from_address: string;
+  smtp_host?: string | null;
+  smtp_port: number;
+  smtp_use_tls: boolean;
 }
 
 /* --------------------------------------------------------------------------

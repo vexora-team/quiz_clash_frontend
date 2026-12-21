@@ -429,7 +429,7 @@ export const HomePage: React.FC = () => {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-[160px]">
                     <DropdownMenuItem
-                      onSelect={() => navigate('/dashboard')}
+                      onSelect={() => navigate(user.role === 'admin' ? '/admin' : '/dashboard')}
                       className="cursor-pointer"
                     >
                       <LayoutDashboard size={15} aria-hidden="true" />
@@ -788,7 +788,9 @@ export const HomePage: React.FC = () => {
               {t('home.footerJoinWithPin')}
             </button>
             {user ? (
-              <Link to="/dashboard">{t('nav.dashboard')}</Link>
+              <Link to={user.role === 'admin' ? '/admin' : '/dashboard'}>
+                {user.role === 'admin' ? 'Admin Dashboard' : t('nav.dashboard')}
+              </Link>
             ) : (
               <Link to="/login">{t('auth.signIn')}</Link>
             )}
