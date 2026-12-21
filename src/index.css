@@ -9445,3 +9445,72 @@ html[lang="my"] .qc-auth-page .verify-heading h1 {
     border-radius: 17px;
   }
 }
+
+/* ==========================================================================
+   Admin Console Soft Motion System (Top-Down Staggered Drop-In & Odometer)
+   ========================================================================== */
+
+@keyframes adminPageEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes adminSoftPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -26px, 0) scale(0.965);
+    filter: blur(2px);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 4px, 0) scale(1.008);
+    filter: blur(0);
+  }
+  85% {
+    transform: translate3d(0, -1.5px, 0) scale(0.999);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes adminRowGlide {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.admin-page-enter {
+  animation: adminPageEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.admin-pop-card {
+  animation: adminSoftPop 580ms cubic-bezier(0.22, 1, 0.36, 1) var(--admin-delay, 0ms) both;
+  will-change: transform, opacity;
+}
+
+.admin-row-pop {
+  animation: adminRowGlide 400ms cubic-bezier(0.22, 1, 0.36, 1) var(--admin-delay, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-page-enter,
+  .admin-pop-card,
+  .admin-row-pop {
+    animation: none !important;
+    filter: none !important;
+  }
+}

@@ -31,6 +31,7 @@ export interface UserProfile {
   avatar_url?: string | null;
   role: 'user' | 'admin';
   is_active: boolean;
+  coins?: number;
   email_verified_at: string | null; // ISO datetime
   has_password?: boolean;
   oauth_providers?: string[];
@@ -284,6 +285,28 @@ export interface ApiAdminStats {
   admin_users: number;
   total_quizzes: number;
   total_attempts: number;
+}
+
+export type PaymentRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ApiAdminPaymentRequest {
+  id: number;
+  user_id: number;
+  user_email?: string | null;
+  user_display_name?: string | null;
+  provider: string;
+  coins: number;
+  amount_mmk: number;
+  sender_name: string;
+  sender_phone: string;
+  transaction_id: string;
+  receipt_image?: string | null;
+  note?: string | null;
+  status: PaymentRequestStatus;
+  admin_note?: string | null;
+  reviewed_by?: number | null;
+  reviewed_at?: string | null;
+  created_at?: string | null;
 }
 
 /* --------------------------------------------------------------------------

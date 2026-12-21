@@ -47,6 +47,15 @@ const AuthPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
+const AdminUser = lazy(() =>
+  import('./pages/AdminUser').then((m) => ({ default: m.AdminUser }))
+);
+const AdminSettings = lazy(() =>
+  import('./pages/AdminSettings').then((m) => ({ default: m.AdminSettings }))
+);
+const AdminCoinSystem = lazy(() =>
+  import('./pages/AdminCoinSystem').then((m) => ({ default: m.AdminCoinSystem }))
+);
 
 const RequireAuth: React.FC = () => {
   const { user, authLoading, t } = useApp();
@@ -162,6 +171,38 @@ export function App() {
                 element={
                   <RequireAdmin>
                     <AdminPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/admin/users"
+                element={
+                  <RequireAdmin>
+                    <AdminUser />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/admin/settings"
+                element={
+                  <RequireAdmin>
+                    <AdminSettings />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/admin/payments"
+                element={
+                  <RequireAdmin>
+                    <AdminCoinSystem />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/admin/coins"
+                element={
+                  <RequireAdmin>
+                    <AdminCoinSystem />
                   </RequireAdmin>
                 }
               />

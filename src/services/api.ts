@@ -7,8 +7,10 @@
 import type {
   AppLanguage,
   ApiAccountReset,
+  ApiAdminPaymentRequest,
   ApiAdminQuizSummary,
   ApiAdminStats,
+  PaymentRequestStatus,
   ApiAnswerSubmission,
   ApiAttemptResponse,
   ApiAttemptSummary,
@@ -806,5 +808,37 @@ export async function deleteAdminQuiz(
   return apiJson<ApiMessage>(`/admin/quizzes/${encodeURIComponent(quizId)}`, {
     method: 'DELETE',
     language
+  });
+}
+
+export async function listAdminPaymentRequests(
+  status?: PaymentRequestStatus,
+  language?: AppLanguage
+): Promise<ApiAdminPaymentRequest[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  return apiJson<ApiAdminPaymentRequest[]>(`/admin/payment-requests${qs}`, { language });
+}
+
+export async function approveAdminPaymentRequest(
+  requestId: number,
+  adminNote?: string,
+  language?: AppLanguage
+): Promise<ApiAdminPaymentRequest> {
+  return apiJson<ApiAdminPaymentRequest>(`/admin/payment-requests/${requestId}/approve`, {
+    method: 'POST',
+    language,
+    body: JSON.stringify(adminNote ? { admin_note: adminNote } : {})
+  });
+}
+
+export async function rejectAdminPaymentRequest(
+  requestId: number,
+  adminNote?: string,
+  language?: AppLanguage
+): Promise<ApiAdminPaymentRequest> {
+  return apiJson<ApiAdminPaymentRequest>(`/admin/payment-requests/${requestId}/reject`, {
+    method: 'POST',
+    language,
+    body: JSON.stringify(adminNote ? { admin_note: adminNote } : {})
   });
 }
