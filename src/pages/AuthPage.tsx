@@ -104,6 +104,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
       OAUTH_ACCOUNT_ALREADY_EXISTS: t('auth.oauthAccountAlreadyExists'),
       ACCOUNT_ALREADY_EXISTS: t('auth.oauthAccountAlreadyExists'),
       EMAIL_ALREADY_REGISTERED: t('auth.oauthAccountAlreadyExists'),
+      ACCOUNT_SUSPENDED:
+        uiLanguage === 'mm'
+          ? 'သင့်အကောင့်ကို စီမံခန့်ခွဲသူမှ ယာယီရပ်ဆိုင်းထားပါသည်။'
+          : 'Your account has been temporarily suspended by an administrator.',
+      ACCOUNT_BANNED:
+        uiLanguage === 'mm'
+          ? 'သင့်အကောင့်ကို စီမံခန့်ခွဲသူမှ ပိတ်ပင်ထားပါသည်။'
+          : 'Your account has been banned by an administrator pending review.',
       ACCOUNT_DISABLED: t('auth.oauthAccountDisabled')
     };
     return messageMap[code] || t('auth.oauthFailed');

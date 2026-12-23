@@ -24,6 +24,16 @@ export interface RegisterPendingResponse {
   verification_required: boolean;
 }
 
+export type AccountRestrictionStatus = 'suspended' | 'banned' | 'disabled';
+
+export interface AccountRestrictionInfo {
+  status: AccountRestrictionStatus | string;
+  reason: string;
+  days?: number | null;
+  remaining_days?: number | null;
+  suspended_until?: string | null;
+}
+
 export interface UserProfile {
   id: number;
   email: string;
@@ -31,6 +41,11 @@ export interface UserProfile {
   avatar_url?: string | null;
   role: 'user' | 'admin';
   is_active: boolean;
+  account_status?: 'active' | 'suspended' | 'banned' | string;
+  restriction_reason?: string | null;
+  restriction_days?: number | null;
+  suspended_until?: string | null;
+  restricted_at?: string | null;
   coins?: number;
   email_verified_at: string | null; // ISO datetime
   created_at?: string | null;
@@ -284,6 +299,8 @@ export interface ApiAdminStats {
   active_users: number;
   verified_users: number;
   admin_users: number;
+  suspended_users?: number;
+  banned_users?: number;
   total_quizzes: number;
   total_attempts: number;
 }

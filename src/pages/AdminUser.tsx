@@ -7,11 +7,13 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  Clock,
   CreditCard,
   Download,
   FileQuestion,
   HelpCircle,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Moon,
@@ -42,9 +44,9 @@ import * as api from '../services/api';
 import type { ApiAdminQuizSummary, ApiAdminStats, UserProfile } from '../types/quiz';
 
 type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'settings';
-type UserStatus = 'Active' | 'Suspended' | 'Pending';
+type UserStatus = 'Active' | 'Suspended' | 'Banned' | 'Pending';
 type StatusFilter = 'all' | UserStatus;
-type StatusSliceKey = 'active' | 'admin' | 'pending' | 'suspended';
+type StatusSliceKey = 'active' | 'admin' | 'pending' | 'suspended' | 'banned';
 
 interface AdminUserRow {
   rowKey: string;
@@ -53,6 +55,9 @@ interface AdminUserRow {
   email: string;
   role: 'user' | 'admin';
   status: UserStatus;
+  restrictionReason?: string | null;
+  restrictionDays?: number | null;
+  suspendedUntil?: string | null;
   quizzesGenerated: number;
   coinBalance: number;
   verifiedLabel: string;
@@ -60,6 +65,13 @@ interface AdminUserRow {
   avatarBg: string;
   avatarText: string;
 }
+
+type ModerationModalState =
+  | { type: 'suspend'; row: AdminUserRow }
+  | { type: 'ban'; row: AdminUserRow }
+  | null;
+
+const SUSPEND_DAY_PRESETS = [1, 3, 7, 14, 30] as const;
 
 interface SignupMonthPoint {
   month: string;
@@ -141,13 +153,15 @@ function describeArc(
 }
 
 function deriveUserStatus(u: UserProfile): UserStatus {
-  if (!u.is_active) return 'Suspended';
+  const status = (u.account_status || '').toLowerCase();
+  if (status === 'banned') return 'Banned';
+  if (status === 'suspended' || !u.is_active) return 'Suspended';
   if (!u.email_verified_at) return 'Pending';
   return 'Active';
 }
 
 export const AdminUser: React.FC = () => {
-  const { user, logout, resolvedTheme, setTheme, uiLanguage, getErrorMessage, openModal, showToast } =
+  const { user, logout, resolvedTheme, setTheme, uiLanguage, getErrorMessage, showToast } =
     useApp();
   const navigate = useNavigate();
 
@@ -171,6 +185,11 @@ export const AdminUser: React.FC = () => {
     top: number;
     left: number;
   } | null>(null);
+  const [moderationModal, setModerationModal] = useState<ModerationModalState>(null);
+  const [suspendDaysInput, setSuspendDaysInput] = useState<string>('3');
+  const [moderationReason, setModerationReason] = useState<string>('');
+  const [moderationError, setModerationError] = useState<string>('');
+  const [moderationSubmitting, setModerationSubmitting] = useState<boolean>(false);
   const [selectedSlice, setSelectedSlice] = useState<StatusSliceKey>('active');
 
   const loadData = useCallback(async () => {
@@ -243,6 +262,9 @@ export const AdminUser: React.FC = () => {
         email: u.email,
         role: u.role,
         status,
+        restrictionReason: u.restriction_reason ?? null,
+        restrictionDays: u.restriction_days ?? null,
+        suspendedUntil: u.suspended_until ?? null,
         quizzesGenerated: quizCountByOwner.get(u.id) ?? 0,
         coinBalance: u.coins ?? 0,
         verifiedLabel: u.email_verified_at ? formatDateLabel(u.email_verified_at) : 'Unverified',
@@ -291,7 +313,11 @@ export const AdminUser: React.FC = () => {
   // 100% Real KPI counts from DB
   const totalUsersCount = stats?.total_users ?? dbUsers.length;
   const activeUsersCount = stats?.active_users ?? liveRows.filter((r) => r.status === 'Active').length;
-  const suspendedCount = liveRows.filter((r) => r.status === 'Suspended').length;
+  const suspendedCount =
+    stats?.suspended_users ?? liveRows.filter((r) => r.status === 'Suspended').length;
+  const bannedCount =
+    stats?.banned_users ?? liveRows.filter((r) => r.status === 'Banned').length;
+  const restrictedCount = suspendedCount + bannedCount;
   const pendingCount = liveRows.filter((r) => r.status === 'Pending').length;
   const newThisMonthCount = useMemo(() => {
     const now = new Date();
@@ -341,9 +367,12 @@ export const AdminUser: React.FC = () => {
   const statusSlices = useMemo<StatusSlice[]>(() => {
     const total = Math.max(1, liveRows.length);
     const activeStandard = liveRows.filter((r) => r.status === 'Active' && r.role !== 'admin').length;
-    const admins = liveRows.filter((r) => r.role === 'admin' && r.status !== 'Suspended').length;
+    const admins = liveRows.filter(
+      (r) => r.role === 'admin' && r.status !== 'Suspended' && r.status !== 'Banned'
+    ).length;
     const pending = liveRows.filter((r) => r.status === 'Pending').length;
     const suspended = liveRows.filter((r) => r.status === 'Suspended').length;
+    const banned = liveRows.filter((r) => r.status === 'Banned').length;
 
     return [
       {
@@ -372,6 +401,13 @@ export const AdminUser: React.FC = () => {
         label: 'Suspended',
         count: suspended,
         percent: Math.round((suspended / total) * 100),
+        color: '#F59E0B'
+      },
+      {
+        key: 'banned',
+        label: 'Banned',
+        count: banned,
+        percent: Math.round((banned / total) * 100),
         color: '#E55365'
       }
     ];
@@ -398,13 +434,33 @@ export const AdminUser: React.FC = () => {
     });
   }, [statusSlices]);
 
-  const handleToggleActive = async (row: AdminUserRow) => {
-    const nextActive = row.status === 'Suspended';
+  const openSuspendModal = (row: AdminUserRow) => {
+    setSuspendDaysInput('3');
+    setModerationReason(row.restrictionReason || '');
+    setModerationError('');
+    setModerationModal({ type: 'suspend', row });
+  };
+
+  const openBanModal = (row: AdminUserRow) => {
+    setModerationReason(row.restrictionReason || '');
+    setModerationError('');
+    setModerationModal({ type: 'ban', row });
+  };
+
+  const closeModerationModal = () => {
+    if (moderationSubmitting) return;
+    setModerationModal(null);
+    setModerationError('');
+  };
+
+  const handleRestoreUser = async (row: AdminUserRow) => {
     try {
-      const updated = await api.updateAdminUser(row.dbId, { is_active: nextActive }, uiLanguage);
+      const updated = await api.restoreAdminUser(row.dbId, uiLanguage);
       setDbUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       showToast(
-        nextActive ? `Activated ${row.name}.` : `Suspended ${row.name}.`,
+        row.status === 'Banned'
+          ? `Unbanned and restored ${row.name}.`
+          : `Unsuspended ${row.name}.`,
         'success'
       );
       void loadData();
@@ -413,24 +469,66 @@ export const AdminUser: React.FC = () => {
     }
   };
 
-  const handleBanUser = (row: AdminUserRow) => {
-    openModal({
-      title: 'Ban user account?',
-      message: `Permanently ban and remove ${row.name} (${row.email}) along with their quizzes and attempts?`,
-      confirmLabel: 'Ban user',
-      onConfirm: () => {
-        void (async () => {
-          try {
-            await api.deleteAdminUser(row.dbId, uiLanguage);
-            setDbUsers((prev) => prev.filter((u) => u.id !== row.dbId));
-            showToast(`Banned user ${row.email}.`, 'success');
-            void loadData();
-          } catch (err) {
-            showToast(getErrorMessage(err), 'error');
-          }
-        })();
+  const handleSubmitModeration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!moderationModal) return;
+
+    const trimmedReason = moderationReason.trim();
+    if (trimmedReason.length < 2) {
+      setModerationError('Please enter a clear reason (at least 2 characters).');
+      return;
+    }
+
+    if (moderationModal.type === 'suspend') {
+      const parsedDays = Number.parseInt(suspendDaysInput, 10);
+      if (!Number.isFinite(parsedDays) || parsedDays < 1 || parsedDays > 365) {
+        setModerationError('Please enter a valid number of days between 1 and 365.');
+        return;
       }
-    });
+
+      setModerationSubmitting(true);
+      setModerationError('');
+      try {
+        const updated = await api.suspendAdminUser(
+          moderationModal.row.dbId,
+          { days: parsedDays, reason: trimmedReason },
+          uiLanguage
+        );
+        setDbUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+        showToast(
+          `Suspended ${moderationModal.row.name} for ${parsedDays} day${parsedDays === 1 ? '' : 's'}.`,
+          'success'
+        );
+        setModerationModal(null);
+        void loadData();
+      } catch (err) {
+        setModerationError(getErrorMessage(err));
+      } finally {
+        setModerationSubmitting(false);
+      }
+      return;
+    }
+
+    setModerationSubmitting(true);
+    setModerationError('');
+    try {
+      const updated = await api.banAdminUser(
+        moderationModal.row.dbId,
+        { reason: trimmedReason },
+        uiLanguage
+      );
+      setDbUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      showToast(
+        `Banned ${moderationModal.row.name}. Access stays locked until admin review.`,
+        'success'
+      );
+      setModerationModal(null);
+      void loadData();
+    } catch (err) {
+      setModerationError(getErrorMessage(err));
+    } finally {
+      setModerationSubmitting(false);
+    }
   };
 
   const handleExportCsv = () => {
@@ -468,7 +566,8 @@ export const AdminUser: React.FC = () => {
     : 'border-[#EAEAF5] bg-[#F6F5FD] text-[#1C1E2E]';
   const mutedText = isDark ? 'text-[#969AB3]' : 'text-[#7C8098]';
 
-  const renderStatusPill = (status: UserStatus) => {
+  const renderStatusPill = (row: AdminUserRow) => {
+    const { status } = row;
     if (status === 'Active') {
       return (
         <span
@@ -482,14 +581,39 @@ export const AdminUser: React.FC = () => {
       );
     }
     if (status === 'Suspended') {
+      const tipParts = [
+        row.restrictionDays ? `${row.restrictionDays}d suspension` : 'Suspended',
+        row.suspendedUntil ? `until ${formatDateLabel(row.suspendedUntil)}` : null,
+        row.restrictionReason ? `Reason: ${row.restrictionReason}` : null
+      ].filter(Boolean);
       return (
         <span
+          title={tipParts.join(' · ')}
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-            isDark ? 'bg-[#3A1E25] text-[#FF8D96]' : 'bg-[#FDECEC] text-[#D13948]'
+            isDark ? 'bg-[#3B2A15] text-[#FCD34D]' : 'bg-[#FEF3C7] text-[#B45309]'
+          }`}
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" />
+          <span>
+            Suspended{row.restrictionDays ? ` (${row.restrictionDays}d)` : ''}
+          </span>
+        </span>
+      );
+    }
+    if (status === 'Banned') {
+      return (
+        <span
+          title={
+            row.restrictionReason
+              ? `Banned · Reason: ${row.restrictionReason}`
+              : 'Banned until admin review'
+          }
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+            isDark ? 'bg-[#3D1821] text-[#FF8D96]' : 'bg-[#FEE2E2] text-[#B91C1C]'
           }`}
         >
           <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" />
-          <span>Suspended</span>
+          <span>Banned</span>
         </span>
       );
     }
@@ -939,18 +1063,18 @@ export const AdminUser: React.FC = () => {
               </svg>
             </article>
 
-            {/* Card 4: Suspended */}
+            {/* Card 4: Suspended / Banned */}
             <article
               style={adminPopStyle(4)}
               className={`admin-pop-card flex items-center justify-between gap-3 rounded-3xl border p-5 shadow-[0_2px_12px_rgba(18,20,40,0.03)] transition-shadow hover:shadow-[0_12px_28px_rgba(131,112,247,0.12)] ${surfaceCard}`}
             >
               <div className="min-w-0">
-                <p className={`text-[12.5px] font-medium ${mutedText}`}>Suspended</p>
+                <p className={`text-[12.5px] font-medium ${mutedText}`}>Suspended / Banned</p>
                 <div className="mt-1.5 text-[28px] font-bold leading-none tracking-tight sm:text-[30px]">
-                  {loading ? '…' : <RollingNumber value={suspendedCount} delayMs={450} />}
+                  {loading ? '…' : <RollingNumber value={restrictedCount} delayMs={450} />}
                 </div>
                 <p className={`mt-2 text-[11.5px] ${mutedText}`}>
-                  {pendingCount} pending verification
+                  {suspendedCount} suspended · {bannedCount} banned
                 </p>
               </div>
               <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
@@ -968,18 +1092,18 @@ export const AdminUser: React.FC = () => {
                     cy="28"
                     r="22"
                     fill="none"
-                    stroke={suspendedCount > 0 ? '#D13948' : '#7D6DF5'}
+                    stroke={restrictedCount > 0 ? '#D13948' : '#7D6DF5'}
                     strokeWidth="5"
                     strokeLinecap="round"
                     strokeDasharray={`${
-                      totalUsersCount > 0 && suspendedCount > 0
-                        ? Math.max(12, (suspendedCount / totalUsersCount) * 138.2)
+                      totalUsersCount > 0 && restrictedCount > 0
+                        ? Math.max(12, (restrictedCount / totalUsersCount) * 138.2)
                         : 0
                     } 138.2`}
                   />
                 </svg>
                 <span className="absolute text-[10.5px] font-bold">
-                  {suspendedCount}/{totalUsersCount}
+                  {restrictedCount}/{totalUsersCount}
                 </span>
               </div>
             </article>
@@ -1003,7 +1127,7 @@ export const AdminUser: React.FC = () => {
                       USER MONITOR · ACCOUNT WATCH
                     </div>
                     <p className="text-[13px] font-medium leading-snug text-white/95">
-                      {suspendedCount} suspended and {pendingCount} pending user accounts in database.
+                      {suspendedCount} suspended, {bannedCount} banned, and {pendingCount} pending user accounts in database.
                     </p>
                   </div>
                 </div>
@@ -1031,7 +1155,7 @@ export const AdminUser: React.FC = () => {
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {(['all', 'Active', 'Suspended', 'Pending'] as StatusFilter[]).map((st) => {
+                    {(['all', 'Active', 'Suspended', 'Banned', 'Pending'] as StatusFilter[]).map((st) => {
                       const active = statusFilter === st;
                       return (
                         <button
@@ -1140,7 +1264,7 @@ export const AdminUser: React.FC = () => {
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          {renderStatusPill(row.status)}
+                          {renderStatusPill(row)}
                           <div className="flex items-center gap-3">
                             <span className="inline-flex items-center gap-1 font-medium">
                               <FileQuestion size={13} className={mutedText} />
@@ -1234,7 +1358,7 @@ export const AdminUser: React.FC = () => {
                             </td>
 
                             <td className="whitespace-nowrap px-2.5 py-3.5">
-                              {renderStatusPill(row.status)}
+                              {renderStatusPill(row)}
                             </td>
 
                             <td className="whitespace-nowrap px-2.5 py-3.5">
@@ -1579,7 +1703,7 @@ export const AdminUser: React.FC = () => {
         </div>
       </div>
 
-      {/* Fixed Viewport Portal Action Menu (Suspend user & Ban user only) */}
+      {/* Fixed Viewport Portal Action Menu (Suspend / Unsuspend & Ban / Unban) */}
       {openActionMenu &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1590,7 +1714,7 @@ export const AdminUser: React.FC = () => {
               position: 'fixed',
               top: `${openActionMenu.top}px`,
               left: `${openActionMenu.left}px`,
-              width: '176px'
+              width: '188px'
             }}
             className={`z-[9999] rounded-2xl border p-1.5 text-left text-xs shadow-[0_18px_42px_rgba(10,12,26,0.34)] ${
               isDark
@@ -1598,50 +1722,279 @@ export const AdminUser: React.FC = () => {
                 : 'border-[#E2E4F2] bg-white text-[#1C1E2E]'
             }`}
           >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                const target = openActionMenu.row;
-                setOpenActionMenu(null);
-                void handleToggleActive(target);
-              }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium transition-colors ${
-                isDark ? 'hover:bg-[#272B42]' : 'hover:bg-[#F3F1FE]'
-              }`}
-            >
-              {openActionMenu.row.status === 'Suspended' ? (
-                <>
-                  <UserCheck size={14} className="shrink-0 text-[#16A34A]" />
-                  <span>Activate user</span>
-                </>
-              ) : (
-                <>
-                  <UserX size={14} className="shrink-0 text-[#F59E0B]" />
-                  <span>Suspend user</span>
-                </>
-              )}
-            </button>
+            {openActionMenu.row.status !== 'Banned' && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const target = openActionMenu.row;
+                    setOpenActionMenu(null);
+                    if (target.status === 'Suspended') {
+                      void handleRestoreUser(target);
+                    } else {
+                      openSuspendModal(target);
+                    }
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium transition-colors ${
+                    isDark ? 'hover:bg-[#272B42]' : 'hover:bg-[#F3F1FE]'
+                  }`}
+                >
+                  {openActionMenu.row.status === 'Suspended' ? (
+                    <>
+                      <UserCheck size={14} className="shrink-0 text-[#16A34A]" />
+                      <span>Unsuspend user</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserX size={14} className="shrink-0 text-[#F59E0B]" />
+                      <span>Suspend user</span>
+                    </>
+                  )}
+                </button>
 
+                <div
+                  className={`my-1 border-t ${isDark ? 'border-[#2B2F46]' : 'border-[#EFF0F7]'}`}
+                />
+              </>
+            )}
+
+            {openActionMenu.row.status === 'Banned' ? (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = openActionMenu.row;
+                  setOpenActionMenu(null);
+                  void handleRestoreUser(target);
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium text-[#16A34A] transition-colors ${
+                  isDark ? 'hover:bg-[#193024]' : 'hover:bg-[#ECFDF5]'
+                }`}
+              >
+                <UserCheck size={14} className="shrink-0" />
+                <span>Unban (Restore)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = openActionMenu.row;
+                  setOpenActionMenu(null);
+                  openBanModal(target);
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium text-[#EF4444] transition-colors ${
+                  isDark ? 'hover:bg-[#3A1E25]' : 'hover:bg-[#FEE2E2]/70'
+                }`}
+              >
+                <Ban size={14} className="shrink-0" />
+                <span>Ban user</span>
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
+
+      {/* Suspend / Ban User Modal */}
+      {moderationModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qc-moderation-modal-title"
+            onClick={closeModerationModal}
+            className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          >
             <div
-              className={`my-1 border-t ${isDark ? 'border-[#2B2F46]' : 'border-[#EFF0F7]'}`}
-            />
-
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                const target = openActionMenu.row;
-                setOpenActionMenu(null);
-                handleBanUser(target);
-              }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium text-[#EF4444] transition-colors ${
-                isDark ? 'hover:bg-[#3A1E25]' : 'hover:bg-[#FEE2E2]/70'
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-[460px] overflow-hidden rounded-3xl border p-6 shadow-[0_24px_64px_rgba(0,0,0,0.42)] ${
+                isDark
+                  ? 'border-[#32354D] bg-[#161824] text-[#F2F3FA]'
+                  : 'border-[#E6E7F2] bg-white text-[#1C1E2E]'
               }`}
             >
-              <Ban size={14} className="shrink-0" />
-              <span>Ban user</span>
-            </button>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
+                      moderationModal.type === 'ban'
+                        ? isDark
+                          ? 'bg-[#3D1821] text-[#FF6B7B]'
+                          : 'bg-[#FEE2E2] text-[#DC2626]'
+                        : isDark
+                        ? 'bg-[#3B2A15] text-[#FBBF24]'
+                        : 'bg-[#FEF3C7] text-[#D97706]'
+                    }`}
+                  >
+                    {moderationModal.type === 'ban' ? (
+                      <Ban size={22} aria-hidden="true" />
+                    ) : (
+                      <Clock size={22} aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      id="qc-moderation-modal-title"
+                      className="text-[18px] font-bold leading-tight tracking-tight"
+                    >
+                      {moderationModal.type === 'ban' ? 'Ban user account' : 'Suspend user account'}
+                    </h2>
+                    <p className={`mt-0.5 truncate text-xs ${mutedText}`}>
+                      {moderationModal.row.name} ({moderationModal.row.email})
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  aria-label="Close modal"
+                  onClick={closeModerationModal}
+                  disabled={moderationSubmitting}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                    isDark
+                      ? 'text-[#969AB3] hover:bg-[#25283C] hover:text-white'
+                      : 'text-[#6C718A] hover:bg-[#F2F3F9] hover:text-[#1C1E2E]'
+                  }`}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={(e) => void handleSubmitModeration(e)} className="mt-5 space-y-4">
+                {moderationModal.type === 'suspend' && (
+                  <div>
+                    <label
+                      htmlFor="qc-suspend-days"
+                      className="block text-xs font-semibold uppercase tracking-wider opacity-80"
+                    >
+                      Suspension Duration (Days)
+                    </label>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {SUSPEND_DAY_PRESETS.map((preset) => {
+                        const selected = Number(suspendDaysInput) === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setSuspendDaysInput(String(preset))}
+                            className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                              selected
+                                ? 'bg-[#6D5CE7] text-white'
+                                : isDark
+                                ? 'bg-[#23263A] text-[#C5C8DF] hover:bg-[#2E324B]'
+                                : 'bg-[#F2F3F9] text-[#474B63] hover:bg-[#E7E9F5]'
+                            }`}
+                          >
+                            {preset} {preset === 1 ? 'day' : 'days'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <input
+                        id="qc-suspend-days"
+                        type="number"
+                        min={1}
+                        max={365}
+                        required
+                        value={suspendDaysInput}
+                        onChange={(e) => setSuspendDaysInput(e.target.value)}
+                        className={`h-10 w-28 rounded-xl border px-3 text-sm font-semibold outline-none transition-colors ${
+                          isDark
+                            ? 'border-[#31354D] bg-[#1E2132] text-white focus:border-[#8370F7]'
+                            : 'border-[#DCE0EE] bg-[#F9FAFD] text-[#1C1E2E] focus:border-[#6D5CE7]'
+                        }`}
+                      />
+                      <span className={`text-xs ${mutedText}`}>
+                        days (1 – 365). Account auto-unlocks when time expires.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="qc-moderation-reason"
+                    className="block text-xs font-semibold uppercase tracking-wider opacity-80"
+                  >
+                    Reason (Shown to user)
+                  </label>
+                  <textarea
+                    id="qc-moderation-reason"
+                    rows={3}
+                    required
+                    maxLength={500}
+                    value={moderationReason}
+                    onChange={(e) => setModerationReason(e.target.value)}
+                    placeholder={
+                      moderationModal.type === 'ban'
+                        ? 'Explain why this account is being banned...'
+                        : 'Explain why this account is being suspended...'
+                    }
+                    className={`mt-2 w-full resize-none rounded-2xl border px-3.5 py-2.5 text-[13.5px] leading-relaxed outline-none transition-colors ${
+                      isDark
+                        ? 'border-[#31354D] bg-[#1E2132] text-white placeholder-[#767B96] focus:border-[#8370F7]'
+                        : 'border-[#DCE0EE] bg-[#F9FAFD] text-[#1C1E2E] placeholder-[#9499B3] focus:border-[#6D5CE7]'
+                    }`}
+                  />
+                </div>
+
+                <div
+                  className={`rounded-2xl border px-3.5 py-2.5 text-xs leading-relaxed ${
+                    moderationModal.type === 'ban'
+                      ? isDark
+                        ? 'border-[#5C2430] bg-[#2D151C] text-[#FECDD3]'
+                        : 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+                      : isDark
+                      ? 'border-[#543E1C] bg-[#2B2114] text-[#FDE68A]'
+                      : 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
+                  }`}
+                >
+                  {moderationModal.type === 'ban'
+                    ? 'If this user is currently online, they will be logged out immediately and shown an alert with this reason. Access stays locked until an admin reviews and unbans them.'
+                    : 'If this user is currently online, they will be logged out immediately and shown an alert with this reason and how many days remain until unlock.'}
+                </div>
+
+                {moderationError && (
+                  <p role="alert" className="text-xs font-medium text-[#EF4444]">
+                    {moderationError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={closeModerationModal}
+                    disabled={moderationSubmitting}
+                    className={`h-10 rounded-full border px-4 text-xs font-semibold transition-colors ${
+                      isDark
+                        ? 'border-[#32364F] bg-[#1E2030] text-[#D0D4E8] hover:bg-[#272A40]'
+                        : 'border-[#E0E2F0] bg-white text-[#4A4E69] hover:bg-[#F5F6FB]'
+                    }`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={moderationSubmitting}
+                    className={`inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold text-white shadow-sm transition-opacity disabled:opacity-60 ${
+                      moderationModal.type === 'ban'
+                        ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
+                        : 'bg-[#D97706] hover:bg-[#B45309]'
+                    }`}
+                  >
+                    {moderationSubmitting && <Loader2 size={14} className="animate-spin" />}
+                    <span>
+                      {moderationModal.type === 'ban'
+                        ? 'Confirm Ban'
+                        : `Suspend for ${Math.max(1, Number.parseInt(suspendDaysInput, 10) || 1)}d`}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>,
           document.body
         )}

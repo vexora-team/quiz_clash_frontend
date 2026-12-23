@@ -1,7 +1,10 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Ban, Clock, ShieldAlert, X } from 'lucide-react';
 import Swal, { type SweetAlertIcon } from 'sweetalert2';
 import type {
+  AccountRestrictionInfo,
   ApiAttemptResponse,
   ApiAttemptSummary,
   ApiLiveGameState,
@@ -397,14 +400,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     title: '',
     message: ''
   });
+  const [restrictionAlert, setRestrictionAlert] = useState<{
+    restriction: AccountRestrictionInfo;
+    message: string;
+    wasKickedFromActiveSession: boolean;
+  } | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const pingTimerRef = useRef<number | null>(null);
   const uiLangRef = useRef<AppLanguage>(uiLanguage);
+  const userRef = useRef<UserProfile | null>(user);
 
   useEffect(() => {
     uiLangRef.current = uiLanguage;
   }, [uiLanguage]);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   const showToast = useCallback((msg: string, icon?: SweetAlertIcon) => {
     setToastMessage(msg);
@@ -562,11 +575,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [hydrateFromBackend]);
 
-  // Restore cookie session on initial load & subscribe to 401 expiry
+  const clearClientSession = useCallback(() => {
+    closeLiveSocket();
+    setUser(null);
+    setQuizzes([]);
+    setHistory([]);
+    setLiveHistory([]);
+    setActiveQuizIdState('');
+    setActiveAttemptId('');
+    setPractice(EMPTY_PRACTICE);
+    setLive(EMPTY_LIVE);
+    setSettings(DEFAULT_SETTINGS);
+  }, [closeLiveSocket]);
+
+  // Restore cookie session on initial load & subscribe to 401 expiry + 403 account restrictions
   useEffect(() => {
     let active = true;
     api.setOnUnauthorized(() => {
       setUser(null);
+    });
+    api.setOnAccountRestricted((restriction, message) => {
+      const wasActive = Boolean(userRef.current);
+      if (wasActive) {
+        clearClientSession();
+        void api.logout(uiLangRef.current).catch(() => {
+          /* Cookie may already be cleared by backend */
+        });
+      }
+      setRestrictionAlert({
+        restriction,
+        message,
+        wasKickedFromActiveSession: wasActive
+      });
     });
     void (async () => {
       try {
@@ -583,8 +623,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       active = false;
       api.setOnUnauthorized(null);
+      api.setOnAccountRestricted(null);
     };
-  }, [hydrateFromBackend]);
+  }, [hydrateFromBackend, clearClientSession]);
+
+  // Live session watchdog: immediately kick out active users if an admin suspends or bans them
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    let checking = false;
+
+    const verifySessionStatus = async () => {
+      if (cancelled || checking) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      checking = true;
+      try {
+        await api.getMe(uiLangRef.current);
+      } catch {
+        // 403 restriction and 401 expiry are handled by global api listeners
+      } finally {
+        checking = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void verifySessionStatus();
+    }, 5000);
+
+    const onFocus = () => {
+      void verifySessionStatus();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void verifySessionStatus();
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [user?.id]);
 
   const login = async (email: string, password: string): Promise<UserProfile> => {
     const profile = await api.login({ email, password, language: uiLanguage });
@@ -1653,6 +1736,223 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     Swal.close();
   };
 
+  const renderRestrictionAlertModal = () => {
+    if (!restrictionAlert || typeof document === 'undefined') return null;
+
+    const { restriction, wasKickedFromActiveSession } = restrictionAlert;
+    const isBanned = restriction.status === 'banned';
+    const isSuspended = restriction.status === 'suspended';
+    const isDark = resolvedTheme === 'dark';
+    const isMm = uiLanguage === 'mm';
+
+    const remainingDays =
+      typeof restriction.remaining_days === 'number' && restriction.remaining_days > 0
+        ? restriction.remaining_days
+        : typeof restriction.days === 'number' && restriction.days > 0
+        ? restriction.days
+        : null;
+
+    const formattedUnlockDate = (() => {
+      if (!restriction.suspended_until) return null;
+      const d = new Date(restriction.suspended_until);
+      if (Number.isNaN(d.getTime())) return null;
+      return d.toLocaleString(isMm ? 'my-MM' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+      });
+    })();
+
+    const title = isBanned
+      ? isMm
+        ? 'သင့်အကောင့်ကို ပိတ်ပင်ထားပါသည် (Banned)'
+        : 'Account Banned'
+      : isSuspended
+      ? isMm
+        ? 'သင့်အကောင့်ကို ယာယီရပ်ဆိုင်းထားပါသည် (Suspended)'
+        : 'Account Suspended'
+      : isMm
+      ? 'သင့်အကောင့်ကို ပိတ်ထားပါသည်'
+      : 'Account Restricted';
+
+    const subtitle = wasKickedFromActiveSession
+      ? isMm
+        ? 'စီမံခန့်ခွဲသူမှ သင့်အကောင့်ကို ကန့်သတ်လိုက်သောကြောင့် လက်ရှိဝင်ရောက်ထားမှုမှ ချက်ချင်းထွက်လိုက်ပါပြီ။'
+        : 'Your active session was ended immediately because an administrator restricted your account.'
+      : isMm
+      ? 'လက်ရှိတွင် ဤအကောင့်ဖြင့် ဝင်ရောက်အသုံးပြု၍ မရပါ။'
+      : 'You cannot access QuizClash with this account right now.';
+
+    const reasonText =
+      restriction.reason?.trim() ||
+      (isMm ? 'စီမံခန့်ခွဲသူမှ အကြောင်းပြချက် သီးသန့်မဖော်ပြထားပါ။' : 'No specific reason provided.');
+
+    return createPortal(
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="qc-restriction-alert-title"
+        className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      >
+        <div
+          className={`relative w-full max-w-[480px] overflow-hidden rounded-3xl border p-6 shadow-[0_24px_64px_rgba(0,0,0,0.45)] ${
+            isDark
+              ? 'border-[#32354D] bg-[#161824] text-[#F2F3FA]'
+              : 'border-[#E6E7F2] bg-white text-[#1C1E2E]'
+          }`}
+        >
+          <button
+            type="button"
+            aria-label="Close alert"
+            onClick={() => setRestrictionAlert(null)}
+            className={`absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+              isDark
+                ? 'text-[#969AB3] hover:bg-[#25283C] hover:text-white'
+                : 'text-[#6C718A] hover:bg-[#F2F3F9] hover:text-[#1C1E2E]'
+            }`}
+          >
+            <X size={16} />
+          </button>
+
+          <div className="flex items-start gap-3.5 pr-6">
+            <div
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                isBanned
+                  ? isDark
+                    ? 'bg-[#3D1821] text-[#FF6B7B]'
+                    : 'bg-[#FEE2E2] text-[#DC2626]'
+                  : isDark
+                  ? 'bg-[#3B2A15] text-[#FBBF24]'
+                  : 'bg-[#FEF3C7] text-[#D97706]'
+              }`}
+            >
+              {isBanned ? (
+                <Ban size={24} aria-hidden="true" />
+              ) : isSuspended ? (
+                <Clock size={24} aria-hidden="true" />
+              ) : (
+                <ShieldAlert size={24} aria-hidden="true" />
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${
+                  isBanned
+                    ? isDark
+                      ? 'bg-[#3D1821] text-[#FF8D96]'
+                      : 'bg-[#FEE2E2] text-[#B91C1C]'
+                    : isDark
+                    ? 'bg-[#3B2A15] text-[#FCD34D]'
+                    : 'bg-[#FEF3C7] text-[#B45309]'
+                }`}
+              >
+                {isBanned ? 'BANNED' : isSuspended ? 'SUSPENDED' : 'RESTRICTED'}
+              </span>
+              <h2
+                id="qc-restriction-alert-title"
+                className="mt-1.5 text-[19px] font-bold leading-snug tracking-tight"
+              >
+                {title}
+              </h2>
+              <p
+                className={`mt-1 text-[13px] leading-relaxed ${
+                  isDark ? 'text-[#A2A6BF]' : 'text-[#646982]'
+                }`}
+              >
+                {subtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-col gap-3">
+            <div
+              className={`rounded-2xl border p-3.5 ${
+                isDark
+                  ? 'border-[#2B2E45] bg-[#1D2030]'
+                  : 'border-[#ECECF5] bg-[#F8F9FD]'
+              }`}
+            >
+              <div
+                className={`text-[11px] font-semibold uppercase tracking-wider ${
+                  isDark ? 'text-[#8F94AE]' : 'text-[#737892]'
+                }`}
+              >
+                {isMm ? 'အကြောင်းပြချက် (Reason)' : 'Reason'}
+              </div>
+              <p className="mt-1 whitespace-pre-wrap text-[13.5px] font-medium leading-relaxed">
+                {reasonText}
+              </p>
+            </div>
+
+            {isSuspended ? (
+              <div
+                className={`rounded-2xl border p-3.5 ${
+                  isDark
+                    ? 'border-[#543E1C] bg-[#2B2114] text-[#FDE68A]'
+                    : 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
+                }`}
+              >
+                <div className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
+                  {isMm ? 'ပြန်လည်အသုံးပြုနိုင်မည့်အချိန် (Duration)' : 'Suspension Duration'}
+                </div>
+                <p className="mt-1 text-[13px] font-medium leading-relaxed">
+                  {remainingDays !== null
+                    ? isMm
+                      ? `သင့်အကောင့်ကို ${remainingDays} ရက်ကြာ ရပ်ဆိုင်းထားပါသည်။ ${remainingDays} ရက်အတွင်း${
+                          formattedUnlockDate ? ` (${formattedUnlockDate})` : ''
+                        } ပြန်လည်ဝင်ရောက်အသုံးပြုနိုင်ပါမည်။`
+                      : `Your account is suspended for ${remainingDays} day${
+                          remainingDays === 1 ? '' : 's'
+                        }. You will regain access${
+                          formattedUnlockDate ? ` on ${formattedUnlockDate}` : ' once the suspension ends'
+                        }.`
+                    : isMm
+                    ? 'သတ်မှတ်ရက်ပြည့်ပြီးနောက် အကောင့်ကို ပြန်လည်အသုံးပြုနိုင်ပါမည်။'
+                    : 'You will regain access automatically once the suspension period expires.'}
+                </p>
+              </div>
+            ) : (
+              <div
+                className={`rounded-2xl border p-3.5 ${
+                  isDark
+                    ? 'border-[#5C2430] bg-[#2D151C] text-[#FECDD3]'
+                    : 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+                }`}
+              >
+                <div className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
+                  {isMm ? 'အကောင့်ပြန်လည်ဖွင့်လှစ်ခြင်း (Admin Review)' : 'Admin Review Required'}
+                </div>
+                <p className="mt-1 text-[13px] font-medium leading-relaxed">
+                  {isMm
+                    ? 'စီမံခန့်ခွဲသူ (Admin) မှ ပြန်လည်စစ်ဆေး (Review) ပြီး ဖွင့်မပေးမချင်း ဤအကောင့်ကို ပြန်လည်အသုံးပြုနိုင်မည် မဟုတ်ပါ။'
+                    : 'This account will remain banned until an administrator reviews your account and manually restores access.'}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-6 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setRestrictionAlert(null)}
+              className={`inline-flex h-10 items-center justify-center rounded-full px-6 text-[13.5px] font-semibold text-white transition-transform hover:scale-[1.01] ${
+                isBanned
+                  ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
+                  : 'bg-[#6D5CE7] hover:bg-[#5B4AD8]'
+              }`}
+            >
+              {isMm ? 'နားလည်ပါပြီ' : 'Understood'}
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    );
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -1725,6 +2025,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }}
     >
       {children}
+      {renderRestrictionAlertModal()}
     </AppContext.Provider>
   );
 };

@@ -23,6 +23,8 @@ export type ErrorCode =
   | 'TOKEN_INVALID_OR_EXPIRED'
   | 'EMAIL_DELIVERY_FAILED'
   | 'EMAIL_NOT_VERIFIED'
+  | 'ACCOUNT_SUSPENDED'
+  | 'ACCOUNT_BANNED'
   | 'ACCOUNT_DISABLED'
   | 'INVALID_CURRENT_PASSWORD'
   | 'PASSWORD_UNCHANGED'
@@ -101,6 +103,14 @@ export const ERROR_MESSAGES: Record<ErrorCode, LocalizedText> = {
   EMAIL_NOT_VERIFIED: {
     en: 'Please verify your email address before signing in.',
     mm: 'အကောင့်မဝင်မီ သင်၏အီးမေးလ်လိပ်စာကို အတည်ပြုပေးပါ။'
+  },
+  ACCOUNT_SUSPENDED: {
+    en: 'Your account has been temporarily suspended by an administrator.',
+    mm: 'သင့်အကောင့်ကို စီမံခန့်ခွဲသူမှ ယာယီရပ်ဆိုင်းထားပါသည်။'
+  },
+  ACCOUNT_BANNED: {
+    en: 'Your account has been banned by an administrator pending review.',
+    mm: 'သင့်အကောင့်ကို စီမံခန့်ခွဲသူမှ ပိတ်ပင်ထားပါသည်။ ပြန်လည်စစ်ဆေးပြီးမှသာ ဖွင့်ပေးမည်ဖြစ်ပါသည်။'
   },
   ACCOUNT_DISABLED: {
     en: 'This account has been deactivated by an administrator.',

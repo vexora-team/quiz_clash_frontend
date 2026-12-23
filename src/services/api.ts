@@ -5,6 +5,7 @@
    ========================================================================== */
 
 import type {
+  AccountRestrictionInfo,
   AppLanguage,
   ApiAccountReset,
   ApiAdminAnalytics,
@@ -81,26 +82,38 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   localizedMessage?: { en?: string; mm?: string };
+  restriction?: AccountRestrictionInfo;
 
   constructor(options: {
     status: number;
     message: string;
     code?: string;
     localizedMessage?: { en?: string; mm?: string };
+    restriction?: AccountRestrictionInfo;
   }) {
     super(options.message);
     this.name = 'ApiError';
     this.status = options.status;
     this.code = options.code;
     this.localizedMessage = options.localizedMessage;
+    this.restriction = options.restriction;
   }
 }
 
 let unauthorizedListener: (() => void) | null = null;
+let accountRestrictedListener:
+  | ((restriction: AccountRestrictionInfo, message: string) => void)
+  | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
 
 export function setOnUnauthorized(listener: (() => void) | null): void {
   unauthorizedListener = listener;
+}
+
+export function setOnAccountRestricted(
+  listener: ((restriction: AccountRestrictionInfo, message: string) => void) | null
+): void {
+  accountRestrictedListener = listener;
 }
 
 function buildHeaders(
@@ -118,6 +131,7 @@ async function parseError(response: Response): Promise<ApiError> {
   let code: string | undefined;
   let message = `Request failed with status ${response.status}`;
   let localizedMessage: { en?: string; mm?: string } | undefined;
+  let restriction: AccountRestrictionInfo | undefined;
 
   try {
     const data = await response.json();
@@ -142,6 +156,16 @@ async function parseError(response: Response): Promise<ApiError> {
           mm: typeof detail.message_mm === 'string' ? detail.message_mm : undefined
         };
       }
+      if (detail.restriction && typeof detail.restriction === 'object') {
+        const r = detail.restriction as Record<string, unknown>;
+        restriction = {
+          status: typeof r.status === 'string' ? r.status : 'disabled',
+          reason: typeof r.reason === 'string' ? r.reason : '',
+          days: typeof r.days === 'number' ? r.days : null,
+          remaining_days: typeof r.remaining_days === 'number' ? r.remaining_days : null,
+          suspended_until: typeof r.suspended_until === 'string' ? r.suspended_until : null
+        };
+      }
     }
 
     if (!code && typeof data?.code === 'string') {
@@ -160,11 +184,22 @@ async function parseError(response: Response): Promise<ApiError> {
     /* Non-JSON response: fall back cleanly to HTTP status */
   }
 
+  if (
+    response.status === 403 &&
+    restriction &&
+    (code === 'ACCOUNT_SUSPENDED' ||
+      code === 'ACCOUNT_BANNED' ||
+      code === 'ACCOUNT_DISABLED')
+  ) {
+    accountRestrictedListener?.(restriction, message);
+  }
+
   return new ApiError({
     status: response.status,
     code,
     message,
-    localizedMessage
+    localizedMessage,
+    restriction
   });
 }
 
@@ -190,6 +225,9 @@ async function tryRefreshTokens(): Promise<boolean> {
         method: 'POST',
         credentials: 'include'
       });
+      if (res.status === 403) {
+        await parseError(res);
+      }
       return res.ok;
     } catch {
       return false;
@@ -809,6 +847,40 @@ export async function updateAdminUser(
     method: 'PATCH',
     language,
     body: JSON.stringify(payload)
+  });
+}
+
+export async function suspendAdminUser(
+  userId: number,
+  payload: { days: number; reason: string },
+  language?: AppLanguage
+): Promise<UserProfile> {
+  return apiJson<UserProfile>(`/admin/users/${userId}/suspend`, {
+    method: 'POST',
+    language,
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function banAdminUser(
+  userId: number,
+  payload: { reason: string },
+  language?: AppLanguage
+): Promise<UserProfile> {
+  return apiJson<UserProfile>(`/admin/users/${userId}/ban`, {
+    method: 'POST',
+    language,
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function restoreAdminUser(
+  userId: number,
+  language?: AppLanguage
+): Promise<UserProfile> {
+  return apiJson<UserProfile>(`/admin/users/${userId}/restore`, {
+    method: 'POST',
+    language
   });
 }
 
