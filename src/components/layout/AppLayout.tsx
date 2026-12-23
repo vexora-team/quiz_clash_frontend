@@ -24,8 +24,15 @@ export const AppLayout: React.FC = () => {
     settings,
     updateSettings,
     printKind,
+    uiLanguage,
     t
   } = useApp();
+
+  const coinBalance =
+    typeof user?.coins === 'number' && Number.isFinite(user.coins) ? user.coins : 0;
+  const formattedCoins = coinBalance.toLocaleString(undefined, {
+    maximumFractionDigits: 2
+  });
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -305,6 +312,39 @@ export const AppLayout: React.FC = () => {
                 className="header-avatar"
               />
             </Link>
+
+            {user && (
+              <div
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[#F2D388] bg-[#FFFBEB] pl-1.5 pr-3 shadow-[0_2px_8px_rgba(217,119,6,0.12)] transition-colors dark:border-[#5C441B] dark:bg-[#231B0E]"
+                data-name="Coin balance"
+                aria-label={
+                  uiLanguage === 'mm'
+                    ? `လက်ကျန် Coin: ${formattedCoins}`
+                    : `Remaining coin balance: ${formattedCoins} coins`
+                }
+                title={
+                  uiLanguage === 'mm'
+                    ? `လက်ကျန် Coin ${formattedCoins}`
+                    : `Remaining balance: ${formattedCoins} coins`
+                }
+              >
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-inner"
+                  aria-hidden="true"
+                  style={{
+                    background:
+                      'linear-gradient(145deg, #FDE68A 0%, #F59E0B 55%, #D97706 100%)'
+                  }}
+                >
+                  <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-[#FEF3C7]/85 bg-gradient-to-b from-[#FBBF24] to-[#D97706] text-[10px] font-extrabold leading-none text-[#FFFBEB]">
+                    Q
+                  </span>
+                </span>
+                <span className="text-[13.5px] font-bold tabular-nums leading-none text-[#78350F] dark:text-[#FEF3C7]">
+                  {formattedCoins}
+                </span>
+              </div>
+            )}
 
             <Drawer direction="right" open={drawerOpen} onOpenChange={setDrawerOpen}>
               <DrawerTrigger asChild>
