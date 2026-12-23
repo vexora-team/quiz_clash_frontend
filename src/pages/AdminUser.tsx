@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
+  Ban,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -18,11 +19,8 @@ import {
   RefreshCw,
   Search,
   Settings,
-  ShieldCheck,
-  ShieldOff,
   Sparkles,
   Sun,
-  Trash2,
   UserCheck,
   Users,
   UserX,
@@ -415,29 +413,17 @@ export const AdminUser: React.FC = () => {
     }
   };
 
-  const handleToggleRole = async (row: AdminUserRow) => {
-    const nextRole = row.role === 'admin' ? 'user' : 'admin';
-    try {
-      const updated = await api.updateAdminUser(row.dbId, { role: nextRole }, uiLanguage);
-      setDbUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      showToast(`${row.name} role updated to ${nextRole}.`, 'success');
-      void loadData();
-    } catch (err) {
-      showToast(getErrorMessage(err), 'error');
-    }
-  };
-
-  const handleDeleteUser = (row: AdminUserRow) => {
+  const handleBanUser = (row: AdminUserRow) => {
     openModal({
-      title: 'Delete user account?',
-      message: `Permanently delete ${row.name} (${row.email}) and all of their quizzes and attempts?`,
-      confirmLabel: 'Delete user',
+      title: 'Ban user account?',
+      message: `Permanently ban and remove ${row.name} (${row.email}) along with their quizzes and attempts?`,
+      confirmLabel: 'Ban user',
       onConfirm: () => {
         void (async () => {
           try {
             await api.deleteAdminUser(row.dbId, uiLanguage);
             setDbUsers((prev) => prev.filter((u) => u.id !== row.dbId));
-            showToast(`Deleted user ${row.email}.`, 'success');
+            showToast(`Banned user ${row.email}.`, 'success');
             void loadData();
           } catch (err) {
             showToast(getErrorMessage(err), 'error');
@@ -1073,8 +1059,108 @@ export const AdminUser: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[780px] border-collapse text-left">
+                {/* Mobile Card List (no horizontal scroll on phones/tablets) */}
+                <div className={`divide-y md:hidden ${isDark ? 'divide-[#232536]' : 'divide-[#F0F1F7]'}`}>
+                  {loading ? (
+                    <div className={`py-10 text-center text-sm ${mutedText}`}>
+                      Loading users from database…
+                    </div>
+                  ) : pagedRows.length === 0 ? (
+                    <div className={`py-10 text-center text-sm ${mutedText}`}>
+                      No users match your search or status filter.
+                    </div>
+                  ) : (
+                    pagedRows.map((row, rowIdx) => (
+                      <div
+                        key={row.rowKey}
+                        style={adminPopStyle(rowIdx, { baseMs: 180, stepMs: 40 })}
+                        className="admin-row-pop flex flex-col gap-3 px-4 py-3.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              style={{
+                                backgroundColor: row.avatarBg,
+                                color: row.avatarText
+                              }}
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                            >
+                              {getInitials(row.name)}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-[13.5px] font-semibold">
+                                  {row.name}
+                                </span>
+                                {row.role === 'admin' && (
+                                  <span className="shrink-0 rounded-full bg-[#8370F7]/15 px-2 py-0.5 text-[10px] font-semibold text-[#6D5CE7]">
+                                    Admin
+                                  </span>
+                                )}
+                              </div>
+                              <div className={`truncate font-mono text-[11.5px] ${mutedText}`}>
+                                {row.email}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            aria-label={`Actions for ${row.name}`}
+                            aria-expanded={openActionMenu?.row.rowKey === row.rowKey}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (openActionMenu?.row.rowKey === row.rowKey) {
+                                setOpenActionMenu(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const menuWidth = 176;
+                              const menuHeight = 104;
+                              const openUpward = rect.bottom + menuHeight + 12 > window.innerHeight;
+                              const top = openUpward
+                                ? Math.max(12, rect.top - menuHeight - 6)
+                                : rect.bottom + 6;
+                              const left = Math.max(
+                                12,
+                                Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)
+                              );
+                              setOpenActionMenu({ row, top, left });
+                            }}
+                            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                              openActionMenu?.row.rowKey === row.rowKey
+                                ? 'bg-[#8370F7]/18 text-[#8370F7]'
+                                : isDark
+                                ? 'text-[#A0A4BC] hover:bg-[#24273A]'
+                                : 'text-[#646A7D] hover:bg-[#F1F2F8]'
+                            }`}
+                          >
+                            <MoreVertical size={16} />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          {renderStatusPill(row.status)}
+                          <div className="flex items-center gap-3">
+                            <span className="inline-flex items-center gap-1 font-medium">
+                              <FileQuestion size={13} className={mutedText} />
+                              {row.quizzesGenerated}
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-mono font-medium">
+                              <CircleDollarSign size={13} className="text-[#D97706]" />
+                              {row.coinBalance.toLocaleString()}
+                            </span>
+                            <span className={`font-mono text-[11px] ${mutedText}`}>{row.joined}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Desktop / Tablet Responsive Table (fits 100% width with zero horizontal scrollbar) */}
+                <div className="hidden w-full md:block">
+                  <table className="w-full table-auto border-collapse text-left">
                     <thead>
                       <tr
                         className={`border-b text-[11px] font-semibold uppercase tracking-wider ${
@@ -1083,13 +1169,12 @@ export const AdminUser: React.FC = () => {
                             : 'border-[#EFF0F6] bg-[#F8F9FC] text-[#6A7185]'
                         }`}
                       >
-                        <th className="py-3.5 pl-5 pr-3">USER</th>
-                        <th className="px-3 py-3.5">STATUS</th>
-                        <th className="px-3 py-3.5">QUIZZES GENERATED</th>
-                        <th className="px-3 py-3.5">COIN BALANCE</th>
-                        <th className="px-3 py-3.5">VERIFIED</th>
-                        <th className="px-3 py-3.5">JOINED</th>
-                        <th className="py-3.5 pl-3 pr-5 text-right">ACTIONS</th>
+                        <th className="py-3.5 pl-5 pr-2">USER</th>
+                        <th className="px-2.5 py-3.5">STATUS</th>
+                        <th className="px-2.5 py-3.5">QUIZZES</th>
+                        <th className="px-2.5 py-3.5">COINS</th>
+                        <th className="hidden px-2.5 py-3.5 lg:table-cell">JOINED</th>
+                        <th className="py-3.5 pl-2 pr-4 text-right">ACTIONS</th>
                       </tr>
                     </thead>
                     <tbody
@@ -1097,13 +1182,13 @@ export const AdminUser: React.FC = () => {
                     >
                       {loading ? (
                         <tr>
-                          <td colSpan={7} className={`py-10 text-center text-sm ${mutedText}`}>
+                          <td colSpan={6} className={`py-10 text-center text-sm ${mutedText}`}>
                             Loading users from database…
                           </td>
                         </tr>
                       ) : pagedRows.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className={`py-10 text-center text-sm ${mutedText}`}>
+                          <td colSpan={6} className={`py-10 text-center text-sm ${mutedText}`}>
                             No users match your search or status filter.
                           </td>
                         </tr>
@@ -1116,50 +1201,53 @@ export const AdminUser: React.FC = () => {
                               isDark ? 'hover:bg-[#1E2030]/70' : 'hover:bg-[#FAF9FF]'
                             }`}
                           >
-                            <td className="py-3.5 pl-5 pr-3">
-                              <div className="flex items-center gap-3">
+                            <td className="max-w-[230px] py-3.5 pl-5 pr-2 xl:max-w-[260px]">
+                              <div className="flex min-w-0 items-center gap-2.5">
                                 <span
                                   style={{
                                     backgroundColor: row.avatarBg,
                                     color: row.avatarText
                                   }}
-                                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold tracking-tight"
+                                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold tracking-tight"
                                 >
                                   {getInitials(row.name)}
                                 </span>
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="truncate text-[14px] font-semibold leading-tight">
+                                    <span className="truncate text-[13.5px] font-semibold leading-tight">
                                       {row.name}
                                     </span>
                                     {row.role === 'admin' && (
-                                      <span className="rounded-full bg-[#8370F7]/15 px-2 py-0.5 text-[10px] font-semibold text-[#6D5CE7]">
+                                      <span className="shrink-0 rounded-full bg-[#8370F7]/15 px-2 py-0.5 text-[10px] font-semibold text-[#6D5CE7]">
                                         Admin
                                       </span>
                                     )}
                                   </div>
-                                  <div className={`mt-0.5 truncate font-mono text-[12px] ${mutedText}`}>
+                                  <div
+                                    title={row.email}
+                                    className={`mt-0.5 truncate font-mono text-[11.5px] ${mutedText}`}
+                                  >
                                     {row.email}
                                   </div>
                                 </div>
                               </div>
                             </td>
 
-                            <td className="whitespace-nowrap px-3 py-3.5">
+                            <td className="whitespace-nowrap px-2.5 py-3.5">
                               {renderStatusPill(row.status)}
                             </td>
 
-                            <td className="whitespace-nowrap px-3 py-3.5">
-                              <div className="inline-flex items-center gap-2 text-[14px] font-medium">
-                                <FileQuestion size={15} className={mutedText} aria-hidden="true" />
+                            <td className="whitespace-nowrap px-2.5 py-3.5">
+                              <div className="inline-flex items-center gap-1.5 text-[13.5px] font-medium">
+                                <FileQuestion size={14} className={mutedText} aria-hidden="true" />
                                 <span className="tabular-nums">{row.quizzesGenerated}</span>
                               </div>
                             </td>
 
-                            <td className="whitespace-nowrap px-3 py-3.5">
-                              <div className="inline-flex items-center gap-1.5 font-mono text-[13.5px] font-medium">
+                            <td className="whitespace-nowrap px-2.5 py-3.5">
+                              <div className="inline-flex items-center gap-1.5 font-mono text-[13px] font-medium">
                                 <CircleDollarSign
-                                  size={15}
+                                  size={14}
                                   className="text-[#D97706]"
                                   aria-hidden="true"
                                 />
@@ -1167,15 +1255,13 @@ export const AdminUser: React.FC = () => {
                               </div>
                             </td>
 
-                            <td className={`whitespace-nowrap px-3 py-3.5 text-[13px] ${mutedText}`}>
-                              {row.verifiedLabel}
-                            </td>
-
-                            <td className={`whitespace-nowrap px-3 py-3.5 font-mono text-[12.5px] ${mutedText}`}>
+                            <td
+                              className={`hidden whitespace-nowrap px-2.5 py-3.5 font-mono text-[12px] lg:table-cell ${mutedText}`}
+                            >
                               {row.joined}
                             </td>
 
-                            <td className="whitespace-nowrap py-3.5 pl-3 pr-5 text-right">
+                            <td className="whitespace-nowrap py-3.5 pl-2 pr-4 text-right">
                               <button
                                 type="button"
                                 aria-label={`Actions for ${row.name}`}
@@ -1187,8 +1273,8 @@ export const AdminUser: React.FC = () => {
                                     return;
                                   }
                                   const rect = e.currentTarget.getBoundingClientRect();
-                                  const menuWidth = 188;
-                                  const menuHeight = 142;
+                                  const menuWidth = 176;
+                                  const menuHeight = 104;
                                   const openUpward = rect.bottom + menuHeight + 12 > window.innerHeight;
                                   const top = openUpward
                                     ? Math.max(12, rect.top - menuHeight - 6)
@@ -1493,7 +1579,7 @@ export const AdminUser: React.FC = () => {
         </div>
       </div>
 
-      {/* Fixed Viewport Portal Action Menu (never clipped or overlapped by table rows) */}
+      {/* Fixed Viewport Portal Action Menu (Suspend user & Ban user only) */}
       {openActionMenu &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1504,7 +1590,7 @@ export const AdminUser: React.FC = () => {
               position: 'fixed',
               top: `${openActionMenu.top}px`,
               left: `${openActionMenu.left}px`,
-              width: '188px'
+              width: '176px'
             }}
             className={`z-[9999] rounded-2xl border p-1.5 text-left text-xs shadow-[0_18px_42px_rgba(10,12,26,0.34)] ${
               isDark
@@ -1537,31 +1623,6 @@ export const AdminUser: React.FC = () => {
               )}
             </button>
 
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                const target = openActionMenu.row;
-                setOpenActionMenu(null);
-                void handleToggleRole(target);
-              }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium transition-colors ${
-                isDark ? 'hover:bg-[#272B42]' : 'hover:bg-[#F3F1FE]'
-              }`}
-            >
-              {openActionMenu.row.role === 'admin' ? (
-                <>
-                  <ShieldOff size={14} className="shrink-0 text-[#9CA3AF]" />
-                  <span>Remove admin</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck size={14} className="shrink-0 text-[#8370F7]" />
-                  <span>Make admin</span>
-                </>
-              )}
-            </button>
-
             <div
               className={`my-1 border-t ${isDark ? 'border-[#2B2F46]' : 'border-[#EFF0F7]'}`}
             />
@@ -1572,14 +1633,14 @@ export const AdminUser: React.FC = () => {
               onClick={() => {
                 const target = openActionMenu.row;
                 setOpenActionMenu(null);
-                handleDeleteUser(target);
+                handleBanUser(target);
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium text-[#EF4444] transition-colors ${
                 isDark ? 'hover:bg-[#3A1E25]' : 'hover:bg-[#FEE2E2]/70'
               }`}
             >
-              <Trash2 size={14} className="shrink-0" />
-              <span>Delete user</span>
+              <Ban size={14} className="shrink-0" />
+              <span>Ban user</span>
             </button>
           </div>,
           document.body
