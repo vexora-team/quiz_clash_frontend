@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
-  BarChart3,
   Bell,
   CalendarDays,
   ChevronDown,
@@ -43,7 +42,7 @@ import { adminPopStyle } from '../components/admin/adminMotionStyles';
 import * as api from '../services/api';
 import type { ApiAdminAnalytics, ApiAdminStats } from '../types/quiz';
 
-type NavSection = 'dashboard' | 'users' | 'payments' | 'quizzes' | 'analytics' | 'settings';
+type NavSection = 'dashboard' | 'users' | 'payments' | 'settings';
 type CurrencyCode = 'MMK' | 'USD' | 'THB';
 type UserCardFilter = 'all' | 'active' | 'verified';
 type OverviewMetric = 'revenue_mmk' | 'quizzes_created' | 'users_joined';
@@ -66,8 +65,6 @@ const NAV_ITEMS: {
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'payments', label: 'Payments', icon: CreditCard },
-  { id: 'quizzes', label: 'Quizzes', icon: Target },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings }
 ];
 
@@ -355,7 +352,7 @@ export const AdminPage: React.FC = () => {
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
                   setActiveNav(item.id);
-                  if (item.id === 'dashboard' || item.id === 'analytics') {
+                  if (item.id === 'dashboard') {
                     navigate('/admin');
                     if (isMobile) setMobileMenuOpen(false);
                     return;

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
-  BarChart3,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -22,7 +22,6 @@ import {
   ShieldOff,
   Sparkles,
   Sun,
-  Target,
   Trash2,
   UserCheck,
   Users,
@@ -44,7 +43,7 @@ import { adminPopStyle } from '../components/admin/adminMotionStyles';
 import * as api from '../services/api';
 import type { ApiAdminQuizSummary, ApiAdminStats, UserProfile } from '../types/quiz';
 
-type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'quizzes' | 'analytics' | 'settings';
+type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'settings';
 type UserStatus = 'Active' | 'Suspended' | 'Pending';
 type StatusFilter = 'all' | UserStatus;
 type StatusSliceKey = 'active' | 'admin' | 'pending' | 'suspended';
@@ -85,8 +84,6 @@ const ADMIN_NAV_ITEMS: {
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'payments', label: 'Payments', icon: CreditCard },
-  { id: 'quizzes', label: 'Quizzes', icon: Target },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings }
 ];
 
@@ -171,7 +168,11 @@ export const AdminUser: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [rowsPerPage, setRowsPerPage] = useState<number>(10);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [openActionRowKey, setOpenActionRowKey] = useState<string | null>(null);
+  const [openActionMenu, setOpenActionMenu] = useState<{
+    row: AdminUserRow;
+    top: number;
+    left: number;
+  } | null>(null);
   const [selectedSlice, setSelectedSlice] = useState<StatusSliceKey>('active');
 
   const loadData = useCallback(async () => {
@@ -201,11 +202,22 @@ export const AdminUser: React.FC = () => {
   }, [loadData]);
 
   useEffect(() => {
-    if (!openActionRowKey) return;
-    const onWindowClick = () => setOpenActionRowKey(null);
-    window.addEventListener('click', onWindowClick);
-    return () => window.removeEventListener('click', onWindowClick);
-  }, [openActionRowKey]);
+    if (!openActionMenu) return;
+    const closeMenu = () => setOpenActionMenu(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeMenu();
+    };
+    window.addEventListener('click', closeMenu);
+    window.addEventListener('resize', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('resize', closeMenu);
+      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openActionMenu]);
 
   const handleSignOut = async () => {
     await logout();
@@ -553,7 +565,7 @@ export const AdminUser: React.FC = () => {
                 title={!isMobile && sidebarCollapsed ? item.label : undefined}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
-                  if (item.id === 'dashboard' || item.id === 'analytics') {
+                  if (item.id === 'dashboard') {
                     navigate('/admin');
                     return;
                   }
@@ -1163,89 +1175,40 @@ export const AdminUser: React.FC = () => {
                               {row.joined}
                             </td>
 
-                            <td className="relative whitespace-nowrap py-3.5 pl-3 pr-5 text-right">
+                            <td className="whitespace-nowrap py-3.5 pl-3 pr-5 text-right">
                               <button
                                 type="button"
                                 aria-label={`Actions for ${row.name}`}
+                                aria-expanded={openActionMenu?.row.rowKey === row.rowKey}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setOpenActionRowKey((prev) =>
-                                    prev === row.rowKey ? null : row.rowKey
+                                  if (openActionMenu?.row.rowKey === row.rowKey) {
+                                    setOpenActionMenu(null);
+                                    return;
+                                  }
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const menuWidth = 188;
+                                  const menuHeight = 142;
+                                  const openUpward = rect.bottom + menuHeight + 12 > window.innerHeight;
+                                  const top = openUpward
+                                    ? Math.max(12, rect.top - menuHeight - 6)
+                                    : rect.bottom + 6;
+                                  const left = Math.max(
+                                    12,
+                                    Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)
                                   );
+                                  setOpenActionMenu({ row, top, left });
                                 }}
                                 className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-                                  isDark
+                                  openActionMenu?.row.rowKey === row.rowKey
+                                    ? 'bg-[#8370F7]/18 text-[#8370F7]'
+                                    : isDark
                                     ? 'text-[#A0A4BC] hover:bg-[#24273A] hover:text-white'
                                     : 'text-[#646A7D] hover:bg-[#F1F2F8] hover:text-[#1C1E2E]'
                                 }`}
                               >
                                 <MoreVertical size={16} />
                               </button>
-
-                              {openActionRowKey === row.rowKey && (
-                                <div
-                                  onClick={(e) => e.stopPropagation()}
-                                  className={`absolute right-6 top-11 z-40 w-44 rounded-2xl border p-1.5 text-left text-xs shadow-xl ${
-                                    isDark
-                                      ? 'border-[#2E3046] bg-[#1A1C2A] text-[#F2F3FA]'
-                                      : 'border-[#E5E6F2] bg-white text-[#1C1E2E]'
-                                  }`}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenActionRowKey(null);
-                                      void handleToggleActive(row);
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 hover:bg-[#8370F7]/10"
-                                  >
-                                    {row.status === 'Suspended' ? (
-                                      <>
-                                        <UserCheck size={14} className="text-[#16A34A]" />
-                                        <span>Activate user</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <UserX size={14} className="text-[#D97706]" />
-                                        <span>Suspend user</span>
-                                      </>
-                                    )}
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenActionRowKey(null);
-                                      void handleToggleRole(row);
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 hover:bg-[#8370F7]/10"
-                                  >
-                                    {row.role === 'admin' ? (
-                                      <>
-                                        <ShieldOff size={14} className="text-[#6B7280]" />
-                                        <span>Remove admin</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <ShieldCheck size={14} className="text-[#6D5CE7]" />
-                                        <span>Make admin</span>
-                                      </>
-                                    )}
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenActionRowKey(null);
-                                      handleDeleteUser(row);
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[#DC2626] hover:bg-[#FEE2E2]/60"
-                                  >
-                                    <Trash2 size={14} />
-                                    <span>Delete user</span>
-                                  </button>
-                                </div>
-                              )}
                             </td>
                           </tr>
                         ))
@@ -1529,6 +1492,98 @@ export const AdminUser: React.FC = () => {
           </section>
         </div>
       </div>
+
+      {/* Fixed Viewport Portal Action Menu (never clipped or overlapped by table rows) */}
+      {openActionMenu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="menu"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              top: `${openActionMenu.top}px`,
+              left: `${openActionMenu.left}px`,
+              width: '188px'
+            }}
+            className={`z-[9999] rounded-2xl border p-1.5 text-left text-xs shadow-[0_18px_42px_rgba(10,12,26,0.34)] ${
+              isDark
+                ? 'border-[#343854] bg-[#1C1F30] text-[#F2F3FA]'
+                : 'border-[#E2E4F2] bg-white text-[#1C1E2E]'
+            }`}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = openActionMenu.row;
+                setOpenActionMenu(null);
+                void handleToggleActive(target);
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium transition-colors ${
+                isDark ? 'hover:bg-[#272B42]' : 'hover:bg-[#F3F1FE]'
+              }`}
+            >
+              {openActionMenu.row.status === 'Suspended' ? (
+                <>
+                  <UserCheck size={14} className="shrink-0 text-[#16A34A]" />
+                  <span>Activate user</span>
+                </>
+              ) : (
+                <>
+                  <UserX size={14} className="shrink-0 text-[#F59E0B]" />
+                  <span>Suspend user</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = openActionMenu.row;
+                setOpenActionMenu(null);
+                void handleToggleRole(target);
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium transition-colors ${
+                isDark ? 'hover:bg-[#272B42]' : 'hover:bg-[#F3F1FE]'
+              }`}
+            >
+              {openActionMenu.row.role === 'admin' ? (
+                <>
+                  <ShieldOff size={14} className="shrink-0 text-[#9CA3AF]" />
+                  <span>Remove admin</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck size={14} className="shrink-0 text-[#8370F7]" />
+                  <span>Make admin</span>
+                </>
+              )}
+            </button>
+
+            <div
+              className={`my-1 border-t ${isDark ? 'border-[#2B2F46]' : 'border-[#EFF0F7]'}`}
+            />
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = openActionMenu.row;
+                setOpenActionMenu(null);
+                handleDeleteUser(target);
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium text-[#EF4444] transition-colors ${
+                isDark ? 'hover:bg-[#3A1E25]' : 'hover:bg-[#FEE2E2]/70'
+              }`}
+            >
+              <Trash2 size={14} className="shrink-0" />
+              <span>Delete user</span>
+            </button>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

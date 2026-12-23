@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  BarChart3,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -24,7 +23,6 @@ import {
   Settings,
   Sparkles,
   Sun,
-  Target,
   Trash2,
   Upload,
   Users,
@@ -44,7 +42,7 @@ import type {
   PaymentRequestStatus
 } from '../types/quiz';
 
-type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'quizzes' | 'analytics' | 'settings';
+type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'settings';
 type CoinTabId = 'packages' | 'qr_accounts' | 'slips';
 
 interface PackageFormState {
@@ -73,8 +71,6 @@ const ADMIN_NAV_ITEMS: {
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'payments', label: 'Payments', icon: CreditCard },
-  { id: 'quizzes', label: 'Quizzes', icon: Target },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings }
 ];
 
@@ -589,7 +585,7 @@ export const AdminCoinSystem: React.FC = () => {
                 title={!isMobile && sidebarCollapsed ? item.label : undefined}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
-                  if (item.id === 'dashboard' || item.id === 'analytics') {
+                  if (item.id === 'dashboard') {
                     navigate('/admin');
                     return;
                   }

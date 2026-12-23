@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
-  BarChart3,
   Bell,
   Check,
   CheckCircle2,
@@ -35,7 +34,6 @@ import {
   Sliders,
   Sparkles,
   Sun,
-  Target,
   UserCheck,
   Users,
   X
@@ -47,7 +45,7 @@ import { adminPopStyle } from '../components/admin/adminMotionStyles';
 import * as api from '../services/api';
 import type { ApiAdminCoinPackage, ApiAdminStats, UserProfile } from '../types/quiz';
 
-type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'quizzes' | 'analytics' | 'settings';
+type AdminNavSection = 'dashboard' | 'users' | 'payments' | 'settings';
 type SettingsSectionId =
   | 'general'
   | 'quiz_engine'
@@ -185,8 +183,6 @@ const ADMIN_NAV_ITEMS: {
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'payments', label: 'Payments', icon: CreditCard },
-  { id: 'quizzes', label: 'Quizzes', icon: Target },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings }
 ];
 
@@ -667,7 +663,7 @@ export const AdminSettings: React.FC = () => {
                 title={!isMobile && sidebarCollapsed ? item.label : undefined}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
-                  if (item.id === 'dashboard' || item.id === 'analytics') {
+                  if (item.id === 'dashboard') {
                     navigate('/admin');
                     return;
                   }
