@@ -195,6 +195,7 @@ export const AdminCoinSystem: React.FC = () => {
     note: ''
   });
   const [savingQrId, setSavingQrId] = useState<number | null>(null);
+  const [uploadingQrId, setUploadingQrId] = useState<number | null>(null);
 
   // Payment Slips Filter / Inspection
   const [slipFilter, setSlipFilter] = useState<'all' | PaymentRequestStatus>('all');
@@ -466,6 +467,7 @@ export const AdminCoinSystem: React.FC = () => {
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : null;
       if (!dataUrl) return;
+      setUploadingQrId(accountId);
       void (async () => {
         try {
           const updated = await api.updateAdminPaymentMethod(
@@ -477,10 +479,29 @@ export const AdminCoinSystem: React.FC = () => {
           showToast('Receiving QR code saved to database.', 'success');
         } catch (err) {
           showToast(getErrorMessage(err), 'error');
+        } finally {
+          setUploadingQrId(null);
         }
       })();
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleRemoveQrImage = async (accountId: number) => {
+    setUploadingQrId(accountId);
+    try {
+      const updated = await api.updateAdminPaymentMethod(
+        accountId,
+        { qr_image: null },
+        uiLanguage
+      );
+      setQrAccounts((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      showToast('QR image removed from database.', 'info');
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setUploadingQrId(null);
+    }
   };
 
   // Real DB Slip Review Handlers
@@ -1227,14 +1248,28 @@ export const AdminCoinSystem: React.FC = () => {
 
                         <div className="flex items-center gap-2">
                           {isEditing ? (
-                            <button
-                              type="button"
-                              disabled={savingQrId === acc.id}
-                              onClick={() => void saveEditingQr(acc)}
-                              className="rounded-xl bg-[#3B62D6] px-3.5 py-1 text-[12px] font-semibold text-white hover:bg-[#2F52BD] disabled:opacity-50"
-                            >
-                              {savingQrId === acc.id ? 'Saving...' : 'Save'}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={savingQrId === acc.id}
+                                onClick={() => setEditingQrId(null)}
+                                className={`rounded-xl border px-3 py-1 text-[12px] font-semibold transition-colors ${
+                                  isDark
+                                    ? 'border-[#2E3148] bg-[#1E2032] text-[#B8BCD4] hover:text-white'
+                                    : 'border-[#E2E8F0] bg-[#F8FAFD] text-[#525B70] hover:text-[#141824]'
+                                }`}
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingQrId === acc.id}
+                                onClick={() => void saveEditingQr(acc)}
+                                className="rounded-xl bg-[#3B62D6] px-3.5 py-1 text-[12px] font-semibold text-white hover:bg-[#2F52BD] disabled:opacity-50"
+                              >
+                                {savingQrId === acc.id ? 'Saving...' : 'Save'}
+                              </button>
+                            </>
                           ) : (
                             <button
                               type="button"
@@ -1297,10 +1332,17 @@ export const AdminCoinSystem: React.FC = () => {
 
                           <label className="mt-2.5 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#3B62D6]/12 px-3 py-1 text-[11.5px] font-semibold text-[#3B62D6] transition-colors hover:bg-[#3B62D6]/20">
                             <Upload size={12} />
-                            <span>{acc.qr_image ? 'Replace QR' : 'Upload QR'}</span>
+                            <span>
+                              {uploadingQrId === acc.id
+                                ? 'Saving...'
+                                : acc.qr_image
+                                ? 'Replace QR'
+                                : 'Upload QR'}
+                            </span>
                             <input
                               type="file"
                               accept="image/png,image/jpeg,image/webp"
+                              disabled={uploadingQrId === acc.id}
                               className="hidden"
                               onChange={(e) => {
                                 handleQrImageUpload(acc.id, e.target.files?.[0]);
@@ -1308,6 +1350,17 @@ export const AdminCoinSystem: React.FC = () => {
                               }}
                             />
                           </label>
+
+                          {acc.qr_image && (
+                            <button
+                              type="button"
+                              disabled={uploadingQrId === acc.id}
+                              onClick={() => void handleRemoveQrImage(acc.id)}
+                              className="mt-1.5 text-[11px] font-medium text-[#EF4444] transition-opacity hover:underline disabled:opacity-50"
+                            >
+                              Remove QR
+                            </button>
+                          )}
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-2.5">
