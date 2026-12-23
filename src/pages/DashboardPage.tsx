@@ -6,15 +6,22 @@ import { PageHeader, SectionCard, StatCard } from '../components/common';
 
 export const DashboardPage: React.FC = () => {
   const {
+    user,
     quizzes,
     history,
     practice,
     setActiveQuizId,
     deleteQuiz,
     openModal,
+    uiLanguage,
     t
   } = useApp();
   const navigate = useNavigate();
+
+  const coinBalance = typeof user?.coins === 'number' && Number.isFinite(user.coins) ? user.coins : 0;
+  const formattedCoins = coinBalance.toLocaleString(undefined, {
+    maximumFractionDigits: 2
+  });
 
   const avgScore = history.length
     ? Math.round(history.reduce((sum, h) => sum + h.scorePct, 0) / history.length)
@@ -37,6 +44,41 @@ export const DashboardPage: React.FC = () => {
         ]}
         title={t('dashboard.title')}
         subtitle={t('dashboard.subtitle')}
+        actions={
+          <div
+            className="ml-auto inline-flex shrink-0 items-center gap-2.5 self-start rounded-full border border-[#F2D388] bg-[#FFFBEB] py-1.5 pl-2 pr-4 shadow-[0_4px_14px_rgba(217,119,6,0.12)] transition-colors dark:border-[#5C441B] dark:bg-[#231B0E] dark:shadow-[0_4px_16px_rgba(0,0,0,0.3)]"
+            aria-label={
+              uiLanguage === 'mm'
+                ? `လက်ကျန် Coin: ${formattedCoins}`
+                : `Remaining coin balance: ${formattedCoins} coins`
+            }
+            title={
+              uiLanguage === 'mm'
+                ? `လက်ကျန် Coin ${formattedCoins}`
+                : `Remaining balance: ${formattedCoins} coins`
+            }
+          >
+            <span
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-inner"
+              aria-hidden="true"
+              style={{
+                background: 'linear-gradient(145deg, #FDE68A 0%, #F59E0B 55%, #D97706 100%)'
+              }}
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#FEF3C7]/80 bg-gradient-to-b from-[#FBBF24] to-[#D97706] text-[12px] font-extrabold leading-none text-[#FFFBEB] shadow-sm">
+                Q
+              </span>
+            </span>
+            <div className="flex flex-col leading-none">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#B45309] dark:text-[#FCD34D]/80">
+                {uiLanguage === 'mm' ? 'လက်ကျန် Coin' : 'Coins'}
+              </span>
+              <span className="mt-0.5 text-[15px] font-bold tabular-nums tracking-tight text-[#78350F] dark:text-[#FEF3C7]">
+                {formattedCoins}
+              </span>
+            </div>
+          </div>
+        }
       />
 
       <div className="dashboard-stack">

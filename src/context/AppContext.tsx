@@ -638,7 +638,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       checking = true;
       try {
-        await api.getMe(uiLangRef.current);
+        const fresh = await api.getMe(uiLangRef.current);
+        if (!cancelled) {
+          setUser((prev) => {
+            if (!prev) return prev;
+            if (
+              prev.coins === fresh.coins &&
+              prev.display_name === fresh.display_name &&
+              prev.avatar_url === fresh.avatar_url &&
+              prev.role === fresh.role
+            ) {
+              return prev;
+            }
+            return { ...prev, ...fresh };
+          });
+        }
       } catch {
         // 403 restriction and 401 expiry are handled by global api listeners
       } finally {
@@ -1092,6 +1106,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setQuizzes((prev) => [newQuiz, ...prev.filter((q) => q.id !== newQuiz.id)]);
     setActiveQuizIdState(newQuiz.id);
+    void api
+      .getMe(uiLangRef.current)
+      .then((fresh) => {
+        setUser((prev) => (prev ? { ...prev, ...fresh } : prev));
+      })
+      .catch(() => {
+        /* Ignore background balance refresh failure */
+      });
     showToast(
       t('toasts.quizCreated', {
         title: newQuiz.title,
