@@ -316,7 +316,7 @@ export const AppLayout: React.FC = () => {
             {user && (
               <Link
                 to="/coins"
-                className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full border pl-1.5 pr-3 shadow-[0_2px_8px_rgba(217,119,6,0.12)] transition-all hover:scale-[1.03] ${
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border pl-1 pr-2.5 shadow-[0_2px_8px_rgba(217,119,6,0.12)] transition-all hover:scale-[1.03] sm:h-9 sm:gap-2 sm:pl-1.5 sm:pr-3 ${
                   path.startsWith('/coins')
                     ? 'border-[#D97706] bg-[#FEF3C7] ring-2 ring-[#F59E0B]/30 dark:border-[#D97706] dark:bg-[#2F2310]'
                     : 'border-[#F2D388] bg-[#FFFBEB] hover:border-[#EAB308] dark:border-[#5C441B] dark:bg-[#231B0E] dark:hover:border-[#8C6828]'
@@ -334,18 +334,18 @@ export const AppLayout: React.FC = () => {
                 }
               >
                 <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-inner"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full shadow-inner sm:h-6 sm:w-6"
                   aria-hidden="true"
                   style={{
                     background:
                       'linear-gradient(145deg, #FDE68A 0%, #F59E0B 55%, #D97706 100%)'
                   }}
                 >
-                  <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-[#FEF3C7]/85 bg-gradient-to-b from-[#FBBF24] to-[#D97706] text-[10px] font-extrabold leading-none text-[#FFFBEB]">
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full border border-[#FEF3C7]/85 bg-gradient-to-b from-[#FBBF24] to-[#D97706] text-[9px] font-extrabold leading-none text-[#FFFBEB] sm:h-[18px] sm:w-[18px] sm:text-[10px]">
                     Q
                   </span>
                 </span>
-                <span className="text-[13.5px] font-bold tabular-nums leading-none text-[#78350F] dark:text-[#FEF3C7]">
+                <span className="text-[12.5px] font-bold tabular-nums leading-none text-[#78350F] dark:text-[#FEF3C7] sm:text-[13.5px]">
                   {formattedCoins}
                 </span>
               </Link>
