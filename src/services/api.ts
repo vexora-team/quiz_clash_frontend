@@ -36,6 +36,7 @@ import type {
   ExportFormat,
   ExportKind,
   RegisterPendingResponse,
+  ThemeMode,
   UserProfile
 } from '../types/quiz';
 
@@ -824,6 +825,23 @@ export async function deleteAccountData(
 
 export async function getAdminMe(language?: AppLanguage): Promise<UserProfile> {
   return apiJson<UserProfile>('/admin/me', { language });
+}
+
+export async function updateAdminProfile(
+  payload: {
+    display_name?: string;
+    email?: string;
+    avatar_url?: string | null;
+    theme?: ThemeMode;
+    ui_language?: AppLanguage;
+  },
+  language?: AppLanguage
+): Promise<UserProfile> {
+  return apiJson<UserProfile>('/admin/profile', {
+    method: 'PATCH',
+    language,
+    body: JSON.stringify(payload)
+  });
 }
 
 export async function getAdminStats(language?: AppLanguage): Promise<ApiAdminStats> {
