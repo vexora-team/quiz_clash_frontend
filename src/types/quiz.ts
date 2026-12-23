@@ -305,6 +305,61 @@ export interface ApiAdminStats {
   total_attempts: number;
 }
 
+export interface ApiCreditPack {
+  id: string;
+  db_id?: number | null;
+  name: string;
+  subtitle: string;
+  coins: number;
+  amount_mmk: number;
+  price_label: string;
+  badge?: string | null;
+  badge_tone?: CoinBadgeTone | string;
+  featured?: boolean;
+  perks?: string[];
+}
+
+export interface ApiCreditPaymentMethod {
+  id: string;
+  name: string;
+  account_name: string;
+  account_number: string;
+  qr_image?: string | null;
+  note?: string;
+  accent_color?: string;
+}
+
+export interface ApiCreditTransaction {
+  id: number;
+  amount: number;
+  balance_after: number;
+  kind: string;
+  description: string;
+  created_at?: string | null;
+}
+
+export interface ApiCreditsOverview {
+  coins: number;
+  monthly_bonus_amount: number;
+  monthly_bonus_available: boolean;
+  next_monthly_bonus_at?: string | null;
+  mmk_per_coin: number;
+  payment_methods: ApiCreditPaymentMethod[];
+  packs: ApiCreditPack[];
+  transactions: ApiCreditTransaction[];
+}
+
+export interface ApiPaymentRequestCreate {
+  provider: string;
+  coins: number;
+  amount_mmk: number;
+  sender_name: string;
+  sender_phone: string;
+  transaction_id: string;
+  receipt_image?: string | null;
+  note?: string | null;
+}
+
 export type PaymentRequestStatus = 'pending' | 'approved' | 'rejected';
 
 export interface ApiAdminPaymentRequest {

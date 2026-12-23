@@ -314,18 +314,23 @@ export const AppLayout: React.FC = () => {
             </Link>
 
             {user && (
-              <div
-                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[#F2D388] bg-[#FFFBEB] pl-1.5 pr-3 shadow-[0_2px_8px_rgba(217,119,6,0.12)] transition-colors dark:border-[#5C441B] dark:bg-[#231B0E]"
+              <Link
+                to="/coins"
+                className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full border pl-1.5 pr-3 shadow-[0_2px_8px_rgba(217,119,6,0.12)] transition-all hover:scale-[1.03] ${
+                  path.startsWith('/coins')
+                    ? 'border-[#D97706] bg-[#FEF3C7] ring-2 ring-[#F59E0B]/30 dark:border-[#D97706] dark:bg-[#2F2310]'
+                    : 'border-[#F2D388] bg-[#FFFBEB] hover:border-[#EAB308] dark:border-[#5C441B] dark:bg-[#231B0E] dark:hover:border-[#8C6828]'
+                }`}
                 data-name="Coin balance"
                 aria-label={
                   uiLanguage === 'mm'
-                    ? `လက်ကျန် Coin: ${formattedCoins}`
-                    : `Remaining coin balance: ${formattedCoins} coins`
+                    ? `လက်ကျန် Coin: ${formattedCoins} — Coin ဝယ်ယူရန် နှိပ်ပါ`
+                    : `Remaining coin balance: ${formattedCoins} coins — Click to buy coins`
                 }
                 title={
                   uiLanguage === 'mm'
-                    ? `လက်ကျန် Coin ${formattedCoins}`
-                    : `Remaining balance: ${formattedCoins} coins`
+                    ? `လက်ကျန် Coin ${formattedCoins} (Coin ဝယ်ယူရန် နှိပ်ပါ)`
+                    : `Remaining balance: ${formattedCoins} coins (Click to top up)`
                 }
               >
                 <span
@@ -343,7 +348,7 @@ export const AppLayout: React.FC = () => {
                 <span className="text-[13.5px] font-bold tabular-nums leading-none text-[#78350F] dark:text-[#FEF3C7]">
                   {formattedCoins}
                 </span>
-              </div>
+              </Link>
             )}
 
             <Drawer direction="right" open={drawerOpen} onOpenChange={setDrawerOpen}>

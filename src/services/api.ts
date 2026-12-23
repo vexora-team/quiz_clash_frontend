@@ -22,12 +22,14 @@ import type {
   ApiAnswerSubmission,
   ApiAttemptResponse,
   ApiAttemptSummary,
+  ApiCreditsOverview,
   ApiLiveGameState,
   ApiLiveJoinResponse,
   ApiLiveNextResponse,
   ApiLiveRoomHistoryItem,
   ApiMessage,
   ApiOAuthProvidersResponse,
+  ApiPaymentRequestCreate,
   ApiQuizPreviewResponse,
   ApiQuizResponse,
   ApiQuizSummary,
@@ -817,6 +819,33 @@ export async function deleteAccountData(
     method: 'DELETE',
     language
   });
+}
+
+/* --------------------------------------------------------------------------
+   User Coins & Payment Requests (100% Real DB)
+   -------------------------------------------------------------------------- */
+
+export async function getCreditsOverview(
+  language?: AppLanguage
+): Promise<ApiCreditsOverview> {
+  return apiJson<ApiCreditsOverview>('/credits', { language });
+}
+
+export async function submitPaymentRequest(
+  payload: ApiPaymentRequestCreate,
+  language?: AppLanguage
+): Promise<ApiAdminPaymentRequest> {
+  return apiJson<ApiAdminPaymentRequest>('/credits/payment-requests', {
+    method: 'POST',
+    language,
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function listMyPaymentRequests(
+  language?: AppLanguage
+): Promise<ApiAdminPaymentRequest[]> {
+  return apiJson<ApiAdminPaymentRequest[]>('/credits/payment-requests', { language });
 }
 
 /* --------------------------------------------------------------------------

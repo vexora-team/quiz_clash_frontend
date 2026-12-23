@@ -31,6 +31,9 @@ export type ErrorCode =
   | 'OAUTH_PASSWORD_MANAGED_EXTERNALLY'
   | 'FORBIDDEN'
   | 'RATE_LIMITED'
+  | 'DUPLICATE_TRANSACTION_ID'
+  | 'PAYMENT_METHOD_UNAVAILABLE'
+  | 'INSUFFICIENT_COINS'
   | 'NETWORK_ERROR'
   | 'SERVER_ERROR'
   | 'UNKNOWN_ERROR';
@@ -135,6 +138,18 @@ export const ERROR_MESSAGES: Record<ErrorCode, LocalizedText> = {
   RATE_LIMITED: {
     en: 'Too many requests. Please wait a moment and try again.',
     mm: 'တောင်းဆိုမှု အရမ်းများနေပါသည်။ ခဏစောင့်ပြီး ထပ်မံကြိုးစားပါ။'
+  },
+  DUPLICATE_TRANSACTION_ID: {
+    en: 'This transaction ID has already been submitted. Please check your receipt.',
+    mm: 'ဤ Transaction ID ကို တင်သွင်းပြီးသား ဖြစ်နေပါသည်။ သင့်ငွေလွှဲပြေစာကို ပြန်စစ်ပေးပါ။'
+  },
+  PAYMENT_METHOD_UNAVAILABLE: {
+    en: 'Selected payment method is currently unavailable.',
+    mm: 'ရွေးချယ်ထားသော ငွေပေးချေမှုနည်းလမ်းကို လက်ရှိတွင် အသုံးပြု၍မရပါ။'
+  },
+  INSUFFICIENT_COINS: {
+    en: 'Not enough coins. Please top up a coin package to continue.',
+    mm: 'Coin မလုံလောက်ပါ။ ဆက်လက်အသုံးပြုရန် Coin Package ဝယ်ယူပေးပါ။'
   },
   NETWORK_ERROR: {
     en: 'Unable to reach the server. Please check your connection.',

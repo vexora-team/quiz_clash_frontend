@@ -41,6 +41,9 @@ const LiveLeaderboardPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
+const CoinStorePage = lazy(() =>
+  import('./pages/CoinStorePage').then((m) => ({ default: m.CoinStorePage }))
+);
 const AuthPage = lazy(() =>
   import('./pages/AuthPage').then((m) => ({ default: m.AuthPage }))
 );
@@ -175,6 +178,9 @@ export function App() {
               {/* Screen 08: Settings */}
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/s8" element={<SettingsPage />} />
+
+              {/* User Coin Packages & QR Top-Up Store */}
+              <Route path="/coins" element={<CoinStorePage />} />
 
               {/* Raw Admin Console */}
               <Route
