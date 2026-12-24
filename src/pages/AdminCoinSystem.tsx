@@ -21,7 +21,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -569,9 +568,7 @@ export const AdminCoinSystem: React.FC = () => {
           }`}
         >
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#171825] text-white shadow-sm">
-              <Sparkles size={17} aria-hidden="true" />
-            </div>
+            <span className="brand-mark" aria-hidden="true" />
             {(isMobile || !sidebarCollapsed) && (
               <div className="flex flex-col">
                 <span className="text-[17px] font-bold leading-none tracking-tight">QuizClash</span>
