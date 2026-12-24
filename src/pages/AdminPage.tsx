@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
   Bell,
-  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -37,6 +36,14 @@ import { useApp } from '../context/AppContext';
 import { UserAvatar } from '../components/common';
 import { RollingNumber } from '../components/admin/AdminMotion';
 import { adminPopStyle } from '../components/admin/adminMotionStyles';
+import { AdminCalendarPicker } from '../components/admin/AdminCalendarPicker';
+import {
+  type AdminDateSelection,
+  buildDailyMetricLookup,
+  dateKey,
+  formatAdminDateLabel,
+  startOfDay
+} from '../components/admin/adminCalendarUtils';
 import * as api from '../services/api';
 import type { ApiAdminAnalytics, ApiAdminStats } from '../types/quiz';
 
@@ -171,6 +178,10 @@ export const AdminPage: React.FC = () => {
   const [overviewMetric, setOverviewMetric] = useState<OverviewMetric>('revenue_mmk');
   const [monthlyMode, setMonthlyMode] = useState<MonthlyMetricMode>('coins');
   const [selectedSlug, setSelectedSlug] = useState<string>('');
+  const [dateSelection, setDateSelection] = useState<AdminDateSelection>(() => {
+    const today = startOfDay(new Date());
+    return { start: today, end: today, preset: 'today' };
+  });
 
   const [stats, setStats] = useState<ApiAdminStats | null>(null);
   const [analytics, setAnalytics] = useState<ApiAdminAnalytics | null>(null);
@@ -225,11 +236,28 @@ export const AdminPage: React.FC = () => {
     [approvedRevenueMmk, currency]
   );
 
-  // Real 14-day daily chart data
+  // Real daily chart data filtered cleanly by calendar selection (falls back to full 14-day view on single-day default)
   const dailyChartData = useMemo(() => {
     const raw = analytics?.daily_series ?? [];
     const cfg = CURRENCY_CONFIG[currency];
-    return raw.map((pt) => ({
+    const lookup = buildDailyMetricLookup(raw);
+    const startMs = startOfDay(dateSelection.start).getTime();
+    const endMs = startOfDay(dateSelection.end).getTime();
+
+    const filtered =
+      dateSelection.preset === 'today' || dateSelection.preset === '14d'
+        ? raw
+        : raw.filter((_, idx) => {
+            const today = startOfDay(new Date());
+            const offset = raw.length - 1 - idx;
+            const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+            const ms = d.getTime();
+            return ms >= startMs && ms <= endMs && lookup.has(dateKey(d));
+          });
+
+    const source = filtered.length > 0 ? filtered : raw;
+
+    return source.map((pt) => ({
       date: pt.date,
       value:
         overviewMetric === 'revenue_mmk'
@@ -240,7 +268,14 @@ export const AdminPage: React.FC = () => {
           ? pt.quizzes_created
           : pt.users_joined
     }));
-  }, [analytics, overviewMetric, currency]);
+  }, [analytics, overviewMetric, currency, dateSelection]);
+
+  const overviewSubtitle = useMemo(() => {
+    if (dateSelection.preset === 'today' || dateSelection.preset === '14d') {
+      return `Last 14 days · ${formatAdminDateLabel(dateSelection)}`;
+    }
+    return `Filtered range · ${formatAdminDateLabel(dateSelection)}`;
+  }, [dateSelection]);
 
   // Real 6-month bar chart data
   const monthlyChartData = useMemo(() => {
@@ -623,16 +658,12 @@ export const AdminPage: React.FC = () => {
             className="admin-pop-card relative flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <div
-                className={`flex h-10 items-center gap-2 rounded-full border px-4 text-[13px] font-medium ${
-                  isDark
-                    ? 'border-[#2A2C3E] bg-[#181A26] text-[#D2D5E6]'
-                    : 'border-[#E6E7F2] bg-white text-[#32364C]'
-                }`}
-              >
-                <CalendarDays size={15} aria-hidden="true" />
-                <span>Live Database</span>
-              </div>
+              <AdminCalendarPicker
+                value={dateSelection}
+                onChange={setDateSelection}
+                isDark={isDark}
+                dailySeries={analytics?.daily_series}
+              />
 
               <button
                 type="button"
@@ -890,7 +921,7 @@ export const AdminPage: React.FC = () => {
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-[16px] font-semibold">Total balance overview</h2>
-                    <p className={`text-[12px] ${mutedText}`}>Last 14 days from live database records</p>
+                    <p className={`text-[12px] ${mutedText}`}>{overviewSubtitle}</p>
                   </div>
 
                   <PillSelect
