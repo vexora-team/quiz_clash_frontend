@@ -10,7 +10,6 @@ import {
   CreditCard,
   Edit3,
   Eye,
-  HelpCircle,
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
@@ -641,22 +640,6 @@ export const AdminCoinSystem: React.FC = () => {
 
       <div className="flex flex-col gap-4 pt-6">
         <div className="flex flex-col gap-1">
-          <button
-            type="button"
-            title={!isMobile && sidebarCollapsed ? 'Help' : undefined}
-            onClick={() => showToast('QuizClash Admin Credits & Payments', 'info')}
-            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
-              !isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
-            } ${
-              isDark
-                ? 'text-[#B4B7CE] hover:bg-[#1F2132] hover:text-white'
-                : 'text-[#474B63] hover:bg-[#ECEAFD] hover:text-[#1C1E2E]'
-            }`}
-          >
-            <HelpCircle size={18} className="shrink-0" />
-            {(isMobile || !sidebarCollapsed) && <span>Help</span>}
-          </button>
-
           <button
             type="button"
             title={!isMobile && sidebarCollapsed ? 'Log out' : undefined}

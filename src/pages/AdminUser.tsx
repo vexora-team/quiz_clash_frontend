@@ -11,7 +11,6 @@ import {
   CreditCard,
   Download,
   FileQuestion,
-  HelpCircle,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -716,22 +715,6 @@ export const AdminUser: React.FC = () => {
         <div className="flex flex-col gap-1">
           <button
             type="button"
-            title={!isMobile && sidebarCollapsed ? 'Help' : undefined}
-            onClick={() => showToast('QuizClash Admin User Management', 'info')}
-            className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
-              !isMobile && sidebarCollapsed ? 'justify-center px-0' : ''
-            } ${
-              isDark
-                ? 'text-[#B4B7CE] hover:bg-[#1F2132] hover:text-white'
-                : 'text-[#474B63] hover:bg-[#ECEAFD] hover:text-[#1C1E2E]'
-            }`}
-          >
-            <HelpCircle size={18} className="shrink-0" />
-            {(isMobile || !sidebarCollapsed) && <span>Help</span>}
-          </button>
-
-          <button
-            type="button"
             title={!isMobile && sidebarCollapsed ? 'Log out' : undefined}
             onClick={() => void handleSignOut()}
             className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
@@ -1145,7 +1128,7 @@ export const AdminUser: React.FC = () => {
               {/* Real User Table Card */}
               <article
                 style={adminPopStyle(6)}
-                className={`admin-pop-card overflow-hidden rounded-3xl border shadow-[0_2px_12px_rgba(18,20,40,0.03)] ${surfaceCard}`}
+                className={`admin-pop-card flex flex-1 flex-col overflow-hidden rounded-3xl border shadow-[0_2px_12px_rgba(18,20,40,0.03)] ${surfaceCard}`}
               >
                 <div
                   className={`flex flex-wrap items-center justify-between gap-2.5 border-b px-5 py-3.5 ${
@@ -1182,7 +1165,7 @@ export const AdminUser: React.FC = () => {
                 </div>
 
                 {/* Mobile Card List (no horizontal scroll on phones/tablets) */}
-                <div className={`divide-y md:hidden ${isDark ? 'divide-[#232536]' : 'divide-[#F0F1F7]'}`}>
+                <div className={`flex-1 divide-y md:hidden ${isDark ? 'divide-[#232536]' : 'divide-[#F0F1F7]'}`}>
                   {loading ? (
                     <div className={`py-10 text-center text-sm ${mutedText}`}>
                       Loading users from database…
@@ -1281,7 +1264,7 @@ export const AdminUser: React.FC = () => {
                 </div>
 
                 {/* Desktop / Tablet Responsive Table (fits 100% width with zero horizontal scrollbar) */}
-                <div className="hidden w-full md:block">
+                <div className="hidden w-full flex-1 md:block">
                   <table className="w-full table-auto border-collapse text-left">
                     <thead>
                       <tr
@@ -1427,7 +1410,7 @@ export const AdminUser: React.FC = () => {
 
                 {/* Pagination Footer */}
                 <div
-                  className={`flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3.5 text-xs ${
+                  className={`mt-auto flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3.5 text-xs ${
                     isDark ? 'border-[#26283A]' : 'border-[#EFF0F6]'
                   }`}
                 >
